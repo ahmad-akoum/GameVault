@@ -58,6 +58,56 @@ void main() {
   }
 
   test(
+    'badge refresh coalesces and verifies external changes without editing profiles',
+    () async {
+      final root = p.join(temp.path, 'Steam');
+      final duplicate = p.join(temp.path, 'Other');
+      await installed(root);
+      await Directory(p.join(duplicate, 'steamapps')).create(recursive: true);
+      final profile = game(root).copy(steamUpdateNotifications: false);
+      var discoveries = 0;
+      final c = VaultController(
+        store: LocalStore(temp),
+        scanner: SteamScanner(
+          installationRoots: () async {
+            discoveries++;
+            return [root, duplicate];
+          },
+        ),
+        metadata: TestMetadata(),
+        hltb: TestHltb(),
+        platform: _FixturePlatform(),
+      )..games = [profile];
+      addTearDown(c.dispose);
+      final read = c.refreshInstallationBadges();
+      expect(c.refreshInstallationBadges(), same(read));
+      await read;
+      expect(discoveries, 1);
+      expect(c.installations[1]?.status, InstallationStatus.installed);
+      await File(p.join(root, 'steamapps', 'appmanifest_1.acf')).delete();
+      await c.refreshInstallationBadges();
+      expect(c.installations[1]?.status, InstallationStatus.missing);
+
+      final conflicting = File(
+        p.join(duplicate, 'steamapps', 'appmanifest_1.acf'),
+      );
+      await conflicting.writeAsString('"AppState" {');
+      await c.refreshInstallationBadges();
+      expect(c.installations[1]?.status, InstallationStatus.unknown);
+      await installed(root);
+      await c.refreshInstallationBadges();
+      expect(c.installations[1]?.status, InstallationStatus.unknown);
+      await conflicting.delete();
+      await c.refreshInstallationBadges();
+      expect(c.installations[1]?.status, InstallationStatus.installed);
+      expect(c.game(1), same(profile));
+      await c.shutdown();
+      await c.refreshInstallationBadges();
+      expect(discoveries, 5);
+    },
+  );
+
+  test(
     'Steam launch and uninstall require unambiguous manifest evidence',
     () async {
       final a = p.join(temp.path, 'A');

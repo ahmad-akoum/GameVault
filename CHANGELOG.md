@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.5.2
+
+### Added
+- Per-game controls for Steam lifetime playtime and Steam update notifications.
+
+### Changed
+- Playtime Overview shows unavailable Steam lifetime neutrally and uses a brief note for stale readings.
+
+### Fixed
+- Library and Collections recheck installation badges when opened or when GameVault regains focus.
+
 ## 2.5.1
 
 ### Added

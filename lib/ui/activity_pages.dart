@@ -326,15 +326,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          active &&
-                                  c.game(g.appId)?.isSteam == true &&
-                                  c.playtime
-                                          ?.estimate(
-                                            g.appId,
-                                            c.tracker.sessions,
-                                          )
-                                          .combinedSeconds !=
-                                      null
+                          c.usesLifetimeEstimate(g)
                               ? 'Accepted lifetime estimate'
                               : active
                               ? 'GameVault measured active'

@@ -382,7 +382,37 @@ class _DetailsPageState extends State<DetailsPage> {
                   ),
               ],
             ),
-            if (g.isSteam && !notInstalled) ...[
+            if (g.isSteam) ...[
+              const SizedBox(height: 16),
+              const SectionTitle('Steam Integration'),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Use Steam lifetime playtime'),
+                subtitle: const Text(
+                  'Include Steam history in this game’s lifetime estimate.',
+                ),
+                value: g.steamLifetimeEnabled,
+                onChanged: c.storageBlocked
+                    ? null
+                    : (value) =>
+                          c.setSteamPreferences(g.appId, lifetime: value),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Show Steam update notifications'),
+                subtitle: const Text(
+                  'Show update badges and status. Steam still handles updates.',
+                ),
+                value: g.steamUpdateNotifications,
+                onChanged: c.storageBlocked
+                    ? null
+                    : (value) => c.setSteamPreferences(
+                        g.appId,
+                        updateNotifications: value,
+                      ),
+              ),
+            ],
+            if (g.showsSteamUpdates && !notInstalled) ...[
               const SizedBox(height: 16),
               const SectionTitle('Game Update Center'),
               SteamUpdatePanel(

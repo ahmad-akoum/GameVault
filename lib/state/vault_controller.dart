@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../models/game.dart';
+import '../models/playtime_reconciliation.dart';
 import '../models/artwork_presentation.dart';
 import '../services/local_store.dart';
 import '../services/steam_scanner.dart';
@@ -41,7 +42,7 @@ class VaultController extends ChangeNotifier {
   }
 
   Iterable<int> get steamAppIds =>
-      games.where((g) => g.isSteam).map((g) => g.appId);
+      games.where((g) => g.usesSteamLifetime).map((g) => g.appId);
   Future<void> refreshPlaytime({
     bool refresh = false,
     bool automatic = false,
@@ -52,18 +53,46 @@ class VaultController extends ChangeNotifier {
   }
 
   /// Lifetime views only. Never used by SessionTracker or dated Activity data.
-  int lifetimePlayed(int id) =>
-      settings.activityAdjusted && game(id)?.isSteam == true
-      ? playtime?.estimate(id, tracker.sessions).combinedSeconds ?? played(id)
-      : played(id);
-  bool get hasCombinedPlaytime =>
+  CombinedPlaytimeResult? playtimeEstimate(VaultGame game) => game.isSteam
+      ? playtime?.estimate(
+          game.appId,
+          tracker.sessions,
+          includeSteam: game.usesSteamLifetime,
+        )
+      : null;
+
+  bool usesLifetimeEstimate(VaultGame game) =>
       settings.activityAdjusted &&
-      games.any(
-        (g) =>
-            g.isSteam &&
-            playtime?.estimate(g.appId, tracker.sessions).combinedSeconds !=
-                null,
-      );
+      playtimeEstimate(game)?.combinedSeconds != null;
+
+  int lifetimePlayed(int id) {
+    final item = game(id);
+    return (settings.activityAdjusted && item != null
+            ? playtimeEstimate(item)?.combinedSeconds
+            : null) ??
+        played(id);
+  }
+
+  bool get hasCombinedPlaytime => games.any(usesLifetimeEstimate);
+
+  Future<void> setSteamPreferences(
+    int id, {
+    bool? lifetime,
+    bool? updateNotifications,
+  }) async {
+    if (_closing || game(id)?.isSteam != true) return;
+    await update(
+      id,
+      (g) => g.copy(
+        steamLifetimeEnabled: lifetime,
+        steamUpdateNotifications: updateNotifications,
+      ),
+    );
+    if (lifetime == true && game(id)?.usesSteamLifetime == true) {
+      unawaited(refreshPlaytime(refresh: true, automatic: true));
+    }
+  }
+
   final LocalStore store;
   final SteamScanner scanner;
   final GameMetadataProvider metadata;
@@ -527,7 +556,7 @@ class VaultController extends ChangeNotifier {
     }
     if (!storageBlocked) unawaited(refreshStartup());
     if (!storageBlocked && platform != null) {
-      if (platform is WindowsGames) unawaited(_loadInstallationBadges());
+      if (platform is WindowsGames) unawaited(refreshInstallationBadges());
       _clock.start();
       _monitor = Timer.periodic(const Duration(seconds: 2), (_) => pollGames());
       unawaited(refreshSteamUpdates());
@@ -539,27 +568,64 @@ class VaultController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _loadInstallationBadges() async {
-    final service = SteamInstallation(scanner);
-    try {
-      final roots = await scanner.installationRoots();
-      for (final g in List.of(games)) {
-        if (_closing) return;
-        if (!g.isSteam || installations.containsKey(g.appId)) continue;
-        final evidence = await service.inspect(
-          g,
-          settings.paths,
-          discoveredSteamRoots: roots,
-        );
-        if (_closing) return;
-        if (game(g.appId) == g && !installations.containsKey(g.appId)) {
-          installations[g.appId] = evidence;
-          if (evidence.status == InstallationStatus.missing) notifyListeners();
-        }
-      }
-    } catch (_) {
-      // Badges remain absent when Steam records cannot be read.
+  Future<void>? _badgeRefresh;
+
+  Future<void> refreshInstallationBadges() {
+    if (_closing ||
+        storageBlocked ||
+        platform == null ||
+        !games.any((g) => g.isSteam)) {
+      return Future.value();
     }
+    return _badgeRefresh ??= _refreshInstallationBadges().whenComplete(
+      () => _badgeRefresh = null,
+    );
+  }
+
+  Future<void> _refreshInstallationBadges() async {
+    final service = SteamInstallation.batch(scanner);
+    final paths = List.of(settings.paths);
+    List<String>? roots;
+    try {
+      roots = await scanner.installationRoots();
+    } catch (_) {
+      // Fall back to unknown rather than leaving stale absence badges visible.
+    }
+    var changed = false;
+    for (final g in games.where((g) => g.isSteam).toList()) {
+      if (_closing || !listEquals(settings.paths, paths)) break;
+      final id = g.appId;
+      bool checking() =>
+          _checkingInstallation.contains(id) ||
+          refreshingInstallation.contains(id) ||
+          managingSteamInstallation.contains(id) ||
+          pendingLaunches.containsKey(id);
+      if (checking()) continue;
+      final previous = installations[id];
+      var evidence = const InstallationEvidence(
+        InstallationStatus.unknown,
+        'Steam installation could not be verified.',
+      );
+      try {
+        if (roots != null) {
+          evidence = await service.inspect(
+            g,
+            paths,
+            discoveredSteamRoots: roots,
+          );
+        }
+      } catch (_) {
+        // Individual unreadable evidence should not abort the other games.
+      }
+      if (_closing || !listEquals(settings.paths, paths)) break;
+      if (game(id) != g || checking() || installations[id] != previous) {
+        continue;
+      }
+      installations[id] = evidence;
+      if (evidence.status == InstallationStatus.missing) storage.remove(id);
+      changed |= previous?.status != evidence.status;
+    }
+    if (changed && !_closing) notifyListeners();
   }
 
   Future<bool> _commit(List<VaultGame> next, VaultSettings nextSettings) async {
@@ -1105,6 +1171,7 @@ class VaultController extends ChangeNotifier {
     playtime?.removeListener(_playtimeChanged);
     _monitor?.cancel();
     _updateMonitor?.cancel();
+    await _badgeRefresh;
     await _updatePoll;
     await _poll;
     await _startupJob;

@@ -364,6 +364,118 @@ void main() {
     },
   );
   test(
+    'Steam opt-out persists and excludes only Steam-derived history',
+    () async {
+      await confirm();
+      final p = c.playtime!;
+      final proposal = await p.reconciliation.proposeSteam(
+        11,
+        c.tracker.sessions,
+        overlapSeconds: 3600,
+        evidence: SteamOverlapEvidence.userAssumed,
+      );
+      await p.reconciliation.accept(proposal, c.tracker.sessions);
+      await c.refreshPlaytime();
+      final baseline = jsonEncode(p.data.baselines);
+      final before = jsonEncode(c.tracker.toJson());
+      final g = c.games.single;
+      expect(VaultGame.fromJson(g.toJson()).usesSteamLifetime, isTrue);
+      expect(VaultGame.fromJson(g.toJson()).showsSteamUpdates, isTrue);
+      c.games.add(
+        VaultGame(
+          appId: 12,
+          title: 'Other',
+          installPath: 'x',
+          libraryPath: 'x',
+        ),
+      );
+      await Future.wait([
+        c.setSteamPreferences(11, lifetime: false),
+        c.setSteamPreferences(12, updateNotifications: false),
+      ]);
+      final saved = (await LocalStore(f.profile).load()).games;
+      expect(saved.map((g) => (g.usesSteamLifetime, g.showsSteamUpdates)), [
+        (false, true),
+        (true, false),
+      ]);
+      expect(c.steamAppIds, [12]);
+      expect(c.lifetimePlayed(11), 1800);
+      expect(c.hasCombinedPlaytime, isFalse);
+      await c.refreshPlaytime(refresh: true);
+      expect(jsonEncode(p.data.baselines), baseline);
+      expect(p.data.latest.values.any((s) => s.appId == 11), isTrue);
+      await c.setSteamPreferences(11, lifetime: true);
+      expect(c.lifetimePlayed(11), 5580);
+      expect(c.usesLifetimeEstimate(c.game(11)!), isTrue);
+      expect(jsonEncode(c.tracker.toJson()), before);
+
+      await accept();
+      await c.setSteamPreferences(11, lifetime: false);
+      await c.refreshPlaytime();
+      expect(c.lifetimePlayed(11), 5400);
+      expect(
+        c.playtimeEstimate(c.game(11)!)?.baseline?.source,
+        HistoricalPlaytimeSource.manualHistorical,
+      );
+      expect(c.playtimeEstimate(c.game(11)!)?.issues, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'unavailable and stale values have distinct neutral presentation',
+    (tester) async {
+      Future<void> render({bool enabled = true}) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PlaytimeOverview(
+              controller: c,
+              game: c.games.single.copy(steamLifetimeEnabled: enabled),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        await confirm();
+        await f.writeCache(
+          '"11" {}',
+          modified: f.clock.subtract(const Duration(days: 3)),
+        );
+        await c.refreshPlaytime(refresh: true);
+      });
+      await render();
+      expect(find.text('Unavailable'), findsOneWidget);
+      expect(find.text('Steam cache may be out of date.'), findsNothing);
+      expect(
+        find.textContaining('Steam lifetime is unavailable'),
+        findsNothing,
+      );
+      await tester.runAsync(() async {
+        await f.writeCache(
+          '"11" { "Playtime" "120" }',
+          modified: f.clock.subtract(const Duration(days: 3)),
+        );
+        await c.refreshPlaytime(refresh: true);
+      });
+      await render();
+      final note = find.text('Steam cache may be out of date.');
+      expect(note, findsOneWidget);
+      expect(
+        tester.widget<Text>(note).style?.color,
+        isNot(Theme.of(tester.element(note)).colorScheme.error),
+      );
+      expect(find.text('Unavailable'), findsNothing);
+      await render(enabled: false);
+      expect(note, findsNothing);
+      expect(find.text('Steam lifetime'), findsNothing);
+      expect(find.text('Adjust'), findsNothing);
+      await tester.tap(find.byTooltip('Playtime information'));
+      await tester.pumpAndSettle();
+      expect(find.text('Refresh Steam cache'), findsNothing);
+      expect(find.textContaining('Detected Steam account'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  test(
     'account switch or missing identity suppresses accepted estimate without rebinding',
     () async {
       await confirm();
@@ -728,18 +840,27 @@ void main() {
     (tester) async {
       await tester.runAsync(() async {
         await confirm();
-        await accept();
+        final p = c.playtime!;
+        final proposal = await p.reconciliation.proposeSteam(
+          11,
+          c.tracker.sessions,
+          overlapSeconds: 3600,
+          evidence: SteamOverlapEvidence.userAssumed,
+        );
+        await p.reconciliation.accept(proposal, c.tracker.sessions);
+        await c.refreshPlaytime();
       });
-      await tester.pumpWidget(
+      Future<void> render() => tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: StatisticsPage(controller: c, onOpen: (_) {}),
           ),
         ),
       );
+      await render();
       await tester.pumpAndSettle();
       expect(find.text('LIFETIME ESTIMATE'), findsOneWidget);
-      expect(find.text(sessionDuration(5400)), findsWidgets);
+      expect(find.text(sessionDuration(5580)), findsWidgets);
       expect(find.text('SESSIONS'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Synthetic game'),
@@ -747,6 +868,12 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Accepted lifetime estimate'), findsOneWidget);
+      await tester.runAsync(() => c.setSteamPreferences(11, lifetime: false));
+      await render();
+      await tester.pumpAndSettle();
+      expect(find.text('Accepted lifetime estimate'), findsNothing);
+      expect(find.text('GameVault measured active'), findsOneWidget);
+      expect(find.text(sessionDuration(1800)), findsWidgets);
       expect(c.tracker.sessions.single.seconds, 3600);
       expect(c.tracker.sessions.single.activeSeconds, 1800);
       expect(c.tracker.sessions.single.daily.values.single, 3600);

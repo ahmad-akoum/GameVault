@@ -369,7 +369,8 @@ class _GameTileState extends State<GameTile> {
                       ),
                     ),
                   ),
-                if (widget.notInstalled || widget.update.badge != null)
+                if (widget.notInstalled ||
+                    (g.showsSteamUpdates && widget.update.badge != null))
                   Positioned(
                     top: 7,
                     left: 7,

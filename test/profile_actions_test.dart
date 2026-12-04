@@ -13,6 +13,8 @@ import 'package:gamevault/ui/details_page.dart';
 import 'package:gamevault/ui/components.dart';
 import 'package:gamevault/ui/tracking_controls.dart';
 import 'package:gamevault/ui/steam_update_indicator.dart';
+import 'package:gamevault/ui/library_query.dart';
+import 'package:gamevault/ui/vault_shell.dart';
 import 'services_test.dart' show TestMetadata, TestHltb;
 
 // Records Play dispatch without launching a real game or starting the monitor.
@@ -26,6 +28,12 @@ class ActionTestController extends VaultController {
       );
   final launched = <int>[];
   int installationChecks = 0;
+  int badgeChecks = 0;
+  @override
+  Future<void> refreshInstallationBadges() async {
+    badgeChecks++;
+  }
+
   InstallationEvidence? nextInstallation;
   @override
   Future<void> checkInstallation(int id, {bool refreshSize = true}) async {
@@ -44,6 +52,35 @@ class ActionTestController extends VaultController {
 
 void main() {
   testWidgets(
+    'library and collections schedule one badge refresh per focus burst',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 1000);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final c = ActionTestController(Directory.systemTemp)..initialized = true;
+      addTearDown(c.dispose);
+      await tester.pumpWidget(MaterialApp(home: VaultShell(controller: c)));
+      await tester.tap(find.text('My Library').first);
+      await tester.pump(const Duration(milliseconds: 200));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 349));
+      expect(c.badgeChecks, 0);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(c.badgeChecks, 1);
+      await tester.tap(find.text('Collections').first);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(c.badgeChecks, 2);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(c.badgeChecks, 2);
+    },
+  );
+
+  testWidgets(
     'shared cover cards show verified absence and preserve personal status',
     (tester) async {
       final game = VaultGame(
@@ -53,12 +90,15 @@ void main() {
         libraryPath: 'x',
         status: GameStatus.onHold,
       );
-      Future<void> render(InstallationStatus status) async {
+      Future<void> render(
+        InstallationStatus status, {
+        bool notify = true,
+      }) async {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
               body: VaultGrid(
-                games: [game],
+                games: [game.copy(steamUpdateNotifications: notify)],
                 onOpen: (_) {},
                 onFavorite: (_) {},
                 updates: const {
@@ -80,6 +120,21 @@ void main() {
       expect(find.text('Not Installed'), findsNothing);
       expect(find.byType(SteamUpdateBadge), findsOneWidget);
       expect(find.text('On Hold'), findsOneWidget);
+      await render(InstallationStatus.installed, notify: false);
+      expect(find.byType(SteamUpdateBadge), findsNothing);
+      await render(InstallationStatus.missing, notify: false);
+      expect(find.text('Not Installed'), findsOneWidget);
+      expect(
+        queryLibrary(
+          [game, game.copy(steamUpdateNotifications: false)],
+          needsUpdate: true,
+          lastPlayed: (_) => null,
+          updates: const {
+            1: SteamUpdateEvidence(SteamUpdateState.available, 'Fixture'),
+          },
+        ),
+        [game],
+      );
     },
   );
   testWidgets('focus and visible timer update a Steam profile', (tester) async {
@@ -229,6 +284,33 @@ void main() {
         expect(find.text('Open in Steam'), findsOneWidget);
         expect(find.text('Open File Location'), findsOneWidget);
       }
+      c.games = [c.games.single.copy(steamUpdateNotifications: false)];
+      await render(
+        const SteamUpdateEvidence(
+          SteamUpdateState.available,
+          'Verified fixture.',
+        ),
+      );
+      expect(find.text('Update Available'), findsNothing);
+      expect(find.text('Play Game'), findsNothing);
+      await tester.tap(find.text('Open in Steam'));
+      await tester.pump();
+      expect(calls.single.method, 'openSteam');
+      expect(c.launched, isEmpty);
+      expect(c.steamUpdates[1]!.state, SteamUpdateState.available);
+      calls.clear();
+      await tester.ensureVisible(
+        find.text('Game Settings / Installation / Tracking'),
+      );
+      await tester.tap(find.text('Game Settings / Installation / Tracking'));
+      await tester.pumpAndSettle();
+      expect(find.text('Game Update Center'), findsNothing);
+      expect(find.text('Steam Integration'), findsOneWidget);
+      expect(find.text('Use Steam lifetime playtime'), findsOneWidget);
+      expect(find.text('Show Steam update notifications'), findsOneWidget);
+      await tester.tap(find.text('Game Settings / Installation / Tracking'));
+      await tester.pumpAndSettle();
+      c.games = [c.games.single.copy(steamUpdateNotifications: true)];
       for (final evidence in [
         const SteamUpdateEvidence(
           SteamUpdateState.noUpdateRecorded,
