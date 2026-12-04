@@ -139,6 +139,7 @@ class PlaytimeOverviewController extends ChangeNotifier {
       if (_cacheAccount != account?.steamId64) automaticSnapshots = {};
       final shouldRead =
           refresh &&
+          ids.isNotEmpty &&
           account != null &&
           !data.recoveredFromBackup &&
           (data.confirmedAccount == null || accountMatches) &&
@@ -188,7 +189,11 @@ class PlaytimeOverviewController extends ChangeNotifier {
     await load(ids, refresh: true);
   }
 
-  CombinedPlaytimeResult estimate(int id, Iterable<PlaySession> sessions) {
+  CombinedPlaytimeResult estimate(
+    int id,
+    Iterable<PlaySession> sessions, {
+    bool includeSteam = true,
+  }) {
     TrackedPlaytimeCheckpoint current;
     try {
       current = TrackedPlaytimeCheckpoint.capture(id, sessions);
@@ -197,6 +202,31 @@ class PlaytimeOverviewController extends ChangeNotifier {
         measuredActiveSeconds: 0,
         issues: {e.issue},
       );
+    }
+    final account = data.confirmedAccount;
+    final key = account == null ? null : '${account.steamId64}:$id';
+    final baseline = data.baselines[key]?.lastOrNull;
+    if (!includeSteam) {
+      // Manual historical-only time belongs to the confirmed profile. It does
+      // not require a live Steam account, but still requires a valid checkpoint.
+      if (!data.recoveredFromBackup &&
+          baseline?.source == HistoricalPlaytimeSource.manualHistorical) {
+        final result = reconcilePlaytime(
+          baseline: baseline,
+          confirmedAccount: account,
+          current: current,
+          now: steam.provider.now(),
+        );
+        return CombinedPlaytimeResult(
+          measuredActiveSeconds: result.measuredActiveSeconds,
+          combinedSeconds: result.combinedSeconds,
+          baseline: result.baseline,
+          issues: result.issues.difference({
+            PlaytimeReconciliationIssue.steamUnavailable,
+          }),
+        );
+      }
+      return CombinedPlaytimeResult(measuredActiveSeconds: current.active);
     }
     PlaytimeReconciliationIssue? blocked;
     if (data.recoveredFromBackup) {
@@ -217,10 +247,8 @@ class PlaytimeOverviewController extends ChangeNotifier {
         issues: {blocked},
       );
     }
-    final key = '${data.confirmedAccount!.steamId64}:$id';
-    final history = data.baselines[key];
     return reconcilePlaytime(
-      baseline: history == null || history.isEmpty ? null : history.last,
+      baseline: baseline,
       confirmedAccount: data.confirmedAccount,
       current: current,
       now: steam.provider.now(),

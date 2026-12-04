@@ -198,6 +198,8 @@ class VaultGame {
     this.executablePath,
     this.collections = const [],
     this.progressPercent,
+    this.steamLifetimeEnabled = true,
+    this.steamUpdateNotifications = true,
     GameSource? source,
     this.epic,
   }) : source = source ?? (appId < 0 ? GameSource.local : GameSource.steam),
@@ -205,6 +207,9 @@ class VaultGame {
   final GameSource source;
   final EpicIdentity? epic;
   bool get isSteam => source == GameSource.steam;
+  final bool steamLifetimeEnabled, steamUpdateNotifications;
+  bool get usesSteamLifetime => isSteam && steamLifetimeEnabled;
+  bool get showsSteamUpdates => isSteam && steamUpdateNotifications;
   bool get isEpic => source == GameSource.epic;
   String get sourceLabel => switch (source) {
     GameSource.steam => 'Steam',
@@ -264,6 +269,8 @@ class VaultGame {
     String? executablePath,
     List<String>? collections,
     int? progressPercent,
+    bool? steamLifetimeEnabled,
+    bool? steamUpdateNotifications,
     bool clearProgress = false,
     bool clearExecutable = false,
     bool clearMatch = false,
@@ -277,6 +284,9 @@ class VaultGame {
     addedAt: addedAt,
     status: status ?? this.status,
     favorite: favorite ?? this.favorite,
+    steamLifetimeEnabled: steamLifetimeEnabled ?? this.steamLifetimeEnabled,
+    steamUpdateNotifications:
+        steamUpdateNotifications ?? this.steamUpdateNotifications,
     artwork: artwork ?? this.artwork,
     coverPath: clearCover ? null : coverPath ?? this.coverPath,
     heroPath: clearHero ? null : heroPath ?? this.heroPath,
@@ -308,6 +318,8 @@ class VaultGame {
     'addedAt': addedAt.toIso8601String(),
     'status': status.name,
     'favorite': favorite,
+    if (!steamLifetimeEnabled) 'steamLifetimeEnabled': false,
+    if (!steamUpdateNotifications) 'steamUpdateNotifications': false,
     'artwork': artwork?.toJson(),
     'coverPath': coverPath,
     'heroPath': heroPath,
@@ -341,6 +353,8 @@ class VaultGame {
     addedAt: DateTime.parse(j['addedAt'] as String),
     status: GameStatus.values.byName(j['status'] as String),
     favorite: j['favorite'] == true,
+    steamLifetimeEnabled: j['steamLifetimeEnabled'] != false,
+    steamUpdateNotifications: j['steamUpdateNotifications'] != false,
     artwork: j['artwork'] is Map
         ? ArtworkPreferences.fromJson(Map<String, dynamic>.from(j['artwork']))
         : null,

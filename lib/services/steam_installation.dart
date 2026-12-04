@@ -4,6 +4,12 @@ import '../models/game.dart';
 import 'steam_scanner.dart';
 import 'steam_updates.dart';
 
+typedef _LibraryDiscovery = ({
+  List<String> paths,
+  Map<int, DateTime> apps,
+  bool incomplete,
+});
+
 enum InstallationStatus {
   installed('Installed'),
   missing('Not Installed'),
@@ -32,8 +38,20 @@ class InstallationEvidence {
 /// Reads only configured libraries and one AppID manifest per library.
 /// Never writes Steam metadata or guesses update availability from build age.
 class SteamInstallation {
-  SteamInstallation(this.scanner);
+  SteamInstallation(this.scanner) : _discovery = null;
+
+  /// Use one instance for one badge refresh. Manifests are still read per game.
+  SteamInstallation.batch(this.scanner) : _discovery = {};
   final SteamScanner scanner;
+  final Map<String, Future<_LibraryDiscovery>>? _discovery;
+
+  Future<_LibraryDiscovery> _discover(String root) async {
+    final warnings = <String>[];
+    final apps = <int, DateTime>{};
+    final paths = await scanner.discoverPaths(root, warnings, apps);
+    return (paths: paths, apps: apps, incomplete: warnings.isNotEmpty);
+  }
+
   static bool validAppId(int id) => id > 0 && id <= 0xffffffff;
 
   /// Resolve on demand: a surviving old folder is not proof of installation.
@@ -83,21 +101,25 @@ class SteamInstallation {
     final queue = {...roots, game.libraryPath, ...steamRoots}.toList();
     final visited = <String>{};
     final found = <InstallationEvidence>[];
-    final indexedApps = <int, DateTime>{};
+    DateTime? indexedAt;
     var inconsistent = steamRoots.isEmpty || !p.isAbsolute(game.libraryPath);
     var manifestConflict = false;
     for (var i = 0; i < queue.length; i++) {
       final root = p.normalize(queue[i]);
       if (!p.isAbsolute(root) || !visited.add(root.toLowerCase())) continue;
       try {
-        final warnings = <String>[];
-        final libraries = await scanner.discoverPaths(
-          root,
-          warnings,
-          indexedApps,
-        );
-        if (warnings.isNotEmpty) inconsistent = true;
-        for (final lib in libraries) {
+        final discovery =
+            await (_discovery?.putIfAbsent(
+                  root.toLowerCase(),
+                  () => _discover(root),
+                ) ??
+                _discover(root));
+        if (discovery.incomplete) inconsistent = true;
+        final indexed = discovery.apps[game.appId];
+        if (indexed != null && (indexedAt?.isBefore(indexed) ?? true)) {
+          indexedAt = indexed;
+        }
+        for (final lib in discovery.paths) {
           if (!visited.contains(p.normalize(lib).toLowerCase())) queue.add(lib);
         }
         final library = p.basename(root).toLowerCase() == 'steamapps'
@@ -202,7 +224,6 @@ class SteamInstallation {
         'Multiple installations were found. Resolve the duplicate in Steam before refreshing.',
       );
     }
-    final indexedAt = indexedApps[game.appId];
     if (!inconsistent && indexedAt != null) {
       inconsistent = !await SteamUpdateService(
         scanner,

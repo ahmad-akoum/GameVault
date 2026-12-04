@@ -46,7 +46,8 @@ List<VaultGame> queryLibrary(
         (g) =>
             g.title.toLowerCase().contains(search.toLowerCase()) &&
             (!favorites || g.favorite) &&
-            (!needsUpdate || (g.isSteam && updates[g.appId]?.badge != null)) &&
+            (!needsUpdate ||
+                (g.showsSteamUpdates && updates[g.appId]?.badge != null)) &&
             (status == null ||
                 g.status == status ||
                 (status == GameStatus.completed &&

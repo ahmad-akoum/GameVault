@@ -15,7 +15,7 @@ String playtimeIssue(PlaytimeReconciliationIssue issue) => switch (issue) {
   PlaytimeReconciliationIssue.steamUnavailable =>
     'Steam cached lifetime is unavailable. Missing data is not zero.',
   PlaytimeReconciliationIssue.staleSteamSnapshot =>
-    'Steam data is stale. File freshness does not prove cloud synchronization.',
+    'Steam cache may be out of date.',
   PlaytimeReconciliationIssue.steamCounterDecreased =>
     'Steam lifetime decreased below the accepted baseline. Historical time has not changed.',
   PlaytimeReconciliationIssue.overlapRequired =>
@@ -94,11 +94,12 @@ class PlaytimeOverview extends StatelessWidget {
     final unknown = hasUnknownActivity(
       c.tracker.sessions.where((s) => s.gameId == g.appId),
     );
-    final result = g.isSteam ? p?.estimate(g.appId, c.tracker.sessions) : null;
-    final provisional = g.isSteam
+    final steamEnabled = g.usesSteamLifetime;
+    final result = c.playtimeEstimate(g);
+    final provisional = steamEnabled
         ? p?.provisional(g.appId, c.tracker.sessions)
         : null;
-    final snapshot = g.isSteam ? p?.snapshotFor(g.appId) : null;
+    final snapshot = steamEnabled ? p?.snapshotFor(g.appId) : null;
     final baseline = result?.baseline;
     final accepted = result?.combinedSeconds;
     final combined = accepted ?? provisional?.combined;
@@ -107,34 +108,24 @@ class PlaytimeOverview extends StatelessWidget {
       baseline: baseline,
       accepted: accepted != null,
       provisional: provisional != null,
-      steam: g.isSteam,
+      steam: steamEnabled,
       available: snapshot?.lifetimeMinutes != null,
     );
-    final warnings = <String>{
-      if (result != null)
-        ...result.issues
-            .where(
-              (i) =>
-                  i != PlaytimeReconciliationIssue.baselineMissing &&
-                  i != PlaytimeReconciliationIssue.accountNotConfirmed,
-            )
-            .map(playtimeIssue),
-      if (g.isSteam &&
-          snapshot != null &&
-          snapshot.staleAt(
-            p!.steam.provider.now(),
-            p.steam.provider.maxCacheAge,
-          ))
-        playtimeIssue(PlaytimeReconciliationIssue.staleSteamSnapshot),
-      if (g.isSteam &&
-          p != null &&
-          snapshot?.lifetimeMinutes == null &&
-          !p.busy &&
-          p.detection?.proposal != null &&
-          (p.data.confirmedAccount == null || p.accountMatches))
-        'Steam lifetime is unavailable. Adjust can use manual historical-only time.',
-      if (p?.message != null && g.isSteam) p!.message!,
-    };
+    final warnings =
+        result?.issues.difference({
+          PlaytimeReconciliationIssue.baselineMissing,
+          PlaytimeReconciliationIssue.accountNotConfirmed,
+          PlaytimeReconciliationIssue.accountUnavailable,
+          PlaytimeReconciliationIssue.steamUnavailable,
+          PlaytimeReconciliationIssue.staleSteamSnapshot,
+        }) ??
+        const <PlaytimeReconciliationIssue>{};
+    final stale =
+        snapshot?.lifetimeMinutes != null &&
+        snapshot!.staleAt(
+          p!.steam.provider.now(),
+          p.steam.provider.maxCacheAge,
+        );
     Widget row(String label, String value) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -193,14 +184,18 @@ class PlaytimeOverview extends StatelessWidget {
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           const SizedBox(height: 12),
-          row(
-            'Steam lifetime',
-            !g.isSteam
-                ? 'Not applicable'
-                : snapshot?.lifetimeMinutes == null
-                ? 'Unavailable'
-                : overviewDuration(snapshot!.lifetimeMinutes! * 60),
-          ),
+          if (steamEnabled)
+            row(
+              'Steam lifetime',
+              snapshot?.lifetimeMinutes == null
+                  ? 'Unavailable'
+                  : overviewDuration(snapshot!.lifetimeMinutes! * 60),
+            ),
+          if (stale)
+            Text(
+              playtimeIssue(PlaytimeReconciliationIssue.staleSteamSnapshot),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           row(
             'GameVault active',
             unknown ? 'Unknown' : sessionDuration(active),
@@ -209,24 +204,34 @@ class PlaytimeOverview extends StatelessWidget {
             'GameVault inactive',
             unknown ? 'Unknown' : sessionDuration(total - active),
           ),
-          row(
-            'Historical adjustment',
-            historical == null ? 'Not set' : overviewDuration(historical),
-          ),
-          const SizedBox(height: 10),
-          Text(footer, style: Theme.of(context).textTheme.bodySmall),
+          if (steamEnabled || baseline != null)
+            row(
+              'Historical adjustment',
+              historical == null ? 'Not set' : overviewDuration(historical),
+            ),
+          if (combined != null) ...[
+            const SizedBox(height: 10),
+            Text(footer, style: Theme.of(context).textTheme.bodySmall),
+          ],
           for (final warning in warnings)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                warning,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.error,
-                  fontSize: 12,
-                ),
+                playtimeIssue(warning),
+                style:
+                    warning ==
+                            PlaytimeReconciliationIssue
+                                .sidecarRecoveryRequired ||
+                        warning ==
+                            PlaytimeReconciliationIssue.sessionHistoryChanged
+                    ? TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        fontSize: 12,
+                      )
+                    : Theme.of(context).textTheme.bodySmall,
               ),
             ),
-          if (g.isSteam && p != null)
+          if (steamEnabled && p != null)
             Align(
               alignment: Alignment.centerRight,
               child: FilledButton.tonalIcon(
@@ -268,8 +273,10 @@ class PlaytimeInformation extends StatelessWidget {
     listenable: controller.playtime ?? controller,
     builder: (context, _) {
       final c = controller, p = c.playtime, id = game.appId;
-      final result = game.isSteam ? p?.estimate(id, c.tracker.sessions) : null;
-      final b = result?.baseline, snapshot = p?.snapshotFor(id);
+      final result = c.playtimeEstimate(game);
+      final steamEnabled = game.usesSteamLifetime;
+      final b = result?.baseline;
+      final snapshot = steamEnabled ? p?.snapshotFor(id) : null;
       Widget item(String text) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Text(text),
@@ -283,12 +290,13 @@ class PlaytimeInformation extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                item(profileEstimateExplanation),
-                if (p?.detection?.proposal case final account?)
-                  item(
-                    'Detected Steam account: ${account.displayName} • ${account.account.steamId64}',
-                  ),
-                if (p?.data.confirmedAccount != null)
+                if (steamEnabled) item(profileEstimateExplanation),
+                if (steamEnabled)
+                  if (p?.detection?.proposal case final account?)
+                    item(
+                      'Detected Steam account: ${account.displayName} • ${account.account.steamId64}',
+                    ),
+                if (steamEnabled && p?.data.confirmedAccount != null)
                   item(
                     'Confirmed profile account: ${p!.data.confirmedAccount!.steamId64}',
                   ),
@@ -312,7 +320,7 @@ class PlaytimeInformation extends StatelessWidget {
                     item(
                       'Accepted overlapping total runtime: ${sessionDuration(b.overlapSeconds!)}',
                     ),
-                ] else
+                ] else if (steamEnabled)
                   item(
                     'No accepted baseline. A provisional full-overlap estimate can change with cached Steam data; use Adjust to review and accept history.',
                   ),
@@ -334,17 +342,18 @@ class PlaytimeInformation extends StatelessWidget {
                     'Cache freshness is not proof of cloud synchronization.',
                   ),
                 ],
-                if (p?.refreshedAt != null)
+                if (steamEnabled && p?.refreshedAt != null)
                   item(
                     'Last cache read: ${p!.refreshedAt!.toLocal().toString().split('.').first}',
                   ),
-                item(
-                  'Background identity checks run once a minute; opening a profile can recheck sooner. Automatic cache reads are limited to five minutes unless the account or game list changes. Refresh never changes accepted historical time.',
-                ),
+                if (steamEnabled)
+                  item(
+                    'Background identity checks run once a minute; opening a profile can recheck sooner. Automatic cache reads are limited to five minutes unless the account or game list changes. Refresh never changes accepted historical time.',
+                  ),
                 if (result != null)
                   ...result.issues.map((i) => item(playtimeIssue(i))),
-                if (p?.message != null) item(p!.message!),
-                if (game.isSteam && p != null)
+                if (steamEnabled && p?.message != null) item(p!.message!),
+                if (steamEnabled && p != null)
                   OutlinedButton.icon(
                     onPressed: p.busy
                         ? null

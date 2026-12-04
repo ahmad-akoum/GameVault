@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../models/game.dart';
 import '../state/vault_controller.dart';
@@ -24,17 +26,53 @@ class _VaultShellState extends State<VaultShell> {
   int? detail;
   GameStatus? initialStatus;
   int libraryKey = 0;
-  void _navigate(int value) => setState(() {
-    page = value;
-    detail = null;
-    initialStatus = null;
-  });
-  void _library([GameStatus? status]) => setState(() {
-    page = 1;
-    detail = null;
-    initialStatus = status;
-    libraryKey++;
-  });
+  late final AppLifecycleListener _lifecycle;
+  Timer? _badgeDebounce;
+
+  bool get _showingCards => detail == null && const {0, 1, 2, 6}.contains(page);
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _scheduleBadgeRefresh);
+  }
+
+  @override
+  void dispose() {
+    _badgeDebounce?.cancel();
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  void _scheduleBadgeRefresh() {
+    _badgeDebounce?.cancel();
+    if (!_showingCards) return;
+    _badgeDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted && _showingCards) {
+        unawaited(widget.controller.refreshInstallationBadges());
+      }
+    });
+  }
+
+  void _navigate(int value) {
+    setState(() {
+      page = value;
+      detail = null;
+      initialStatus = null;
+    });
+    _scheduleBadgeRefresh();
+  }
+
+  void _library([GameStatus? status]) {
+    setState(() {
+      page = 1;
+      detail = null;
+      initialStatus = status;
+      libraryKey++;
+    });
+    _scheduleBadgeRefresh();
+  }
+
   void _open(VaultGame g) => setState(() => detail = g.appId);
   void _scan() {
     _navigate(4);
@@ -81,7 +119,10 @@ class _VaultShellState extends State<VaultShell> {
             key: ValueKey(detail),
             controller: c,
             id: detail!,
-            onBack: () => setState(() => detail = null),
+            onBack: () {
+              setState(() => detail = null);
+              _scheduleBadgeRefresh();
+            },
           )
         : switch (page) {
             0 => HomePage(

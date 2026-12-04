@@ -53,12 +53,14 @@ class TrackingControls extends StatelessWidget {
                   icon: const Icon(Icons.download),
                   label: const Text('Install via Steam'),
                 )
-              else if (update?.badge != null)
+              else if (update?.badge != null && g.showsSteamUpdates)
                 SteamUpdateAction(
                   evidence: update!,
                   onOpen: () => c.openGameLocation(g.appId, steam: true),
                 )
-              else
+              // Muting the notification leaves the profile's Open in Steam
+              // action available without offering Play for a pending update.
+              else if (update?.badge == null)
                 FilledButton.icon(
                   onPressed:
                       !verified ||
@@ -76,7 +78,9 @@ class TrackingControls extends StatelessWidget {
             const Text(
               'Installation could not be verified. Use Refresh Installation in Game Settings.',
             ),
-          if (!c.running(g.appId) && update?.badge != null) ...[
+          if (!c.running(g.appId) &&
+              g.showsSteamUpdates &&
+              update?.badge != null) ...[
             const SizedBox(height: 6),
             Text(
               'Opens this game in Steam. Start the update there manually.',
