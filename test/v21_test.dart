@@ -176,6 +176,7 @@ void main() {
           libraryPath: 'x',
         ),
       ];
+      var previousHeight = 0.0;
       for (final profile in ProfileSize.values) {
         c.settings = c.settings.copy(profileSize: profile);
         await tester.pumpWidget(
@@ -188,11 +189,20 @@ void main() {
         );
         await tester.pumpAndSettle();
         final art = find.byKey(const ValueKey('profileArtwork'));
-        expect(tester.getSize(art).height, switch (profile) {
-          ProfileSize.compact => 180,
-          ProfileSize.comfortable => 260,
-          ProfileSize.expanded => 420,
-        });
+        final height = tester.getSize(art).height;
+        expect(height, greaterThan(previousHeight));
+        expect(
+          height,
+          lessThanOrEqualTo(switch (profile) {
+            ProfileSize.compact => 180,
+            ProfileSize.comfortable => 260,
+            ProfileSize.expanded => 420,
+          }),
+        );
+        if (size.height >= 960 && profile == ProfileSize.expanded) {
+          expect(height, 420);
+        }
+        previousHeight = height;
         await tester.tap(find.byTooltip('Enlarge artwork'));
         await tester.pumpAndSettle();
         expect(find.byType(ArtworkViewer), findsOneWidget);

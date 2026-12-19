@@ -418,7 +418,12 @@ void main() {
         );
         expect(await service.read(), isNull);
         await service.setEnabled(true);
-        expect(registration, '"${exe.path}"');
+        expect(registration, '"${exe.path}" --startup');
+        expect(service.registeredHere(registration), isTrue);
+        expect(service.registeredHere('"${exe.path}"'), isTrue);
+        expect(service.owns('"${exe.path}" --other'), isFalse);
+        expect(service.registeredHere('"C:\\Other\\gamevault.exe"'), isFalse);
+        expect(service.owns(service.command), isTrue);
         await service.setEnabled(true);
         expect(commands.where((c) => c.first == 'add').length, 1);
         await service.setEnabled(false);

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../models/game.dart';
+import '../models/game_rating.dart';
 import '../models/artwork_presentation.dart';
 import 'artwork_image.dart';
 import 'responsive.dart';
@@ -292,10 +293,13 @@ class GameTile extends StatefulWidget {
     required this.onFavorite,
     this.update = SteamUpdateEvidence.unknown,
     this.notInstalled = false,
+    this.pcMetascore,
+    this.igdbRating,
   });
   final VaultGame game;
   final SteamUpdateEvidence update;
   final bool notInstalled;
+  final GameRating? pcMetascore, igdbRating;
   final VoidCallback onOpen, onFavorite;
   @override
   State<GameTile> createState() => _GameTileState();
@@ -401,6 +405,32 @@ class _GameTileState extends State<GameTile> {
                           : SteamUpdateBadge(evidence: widget.update),
                     ),
                   ),
+                if (widget.pcMetascore != null || widget.igdbRating != null)
+                  Positioned(
+                    left: 7,
+                    right: 7,
+                    bottom: 7,
+                    child: IgnorePointer(
+                      child: Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: [
+                          if (widget.pcMetascore case final GameRating score)
+                            _RatingBadge(
+                              score: score,
+                              label: 'MC',
+                              description: 'Metacritic PC critic score',
+                            ),
+                          if (widget.igdbRating case final GameRating score)
+                            _RatingBadge(
+                              score: score,
+                              label: 'IGDB',
+                              description: 'IGDB game-wide community rating',
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -446,6 +476,43 @@ class _GameTileState extends State<GameTile> {
   }
 }
 
+class _RatingBadge extends StatelessWidget {
+  const _RatingBadge({
+    required this.score,
+    required this.label,
+    required this.description,
+  });
+  final GameRating score;
+  final String label, description;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final critic = score.kind == RatingKind.pcCritic;
+    return Semantics(
+      label: '$description ${score.score.round()} out of 100',
+      excludeSemantics: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(5),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          child: Text(
+            '$label ${score.score.round()}',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: critic ? scheme.onSurface : scheme.primary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class VaultGrid extends StatelessWidget {
   const VaultGrid({
     super.key,
@@ -455,12 +522,14 @@ class VaultGrid extends StatelessWidget {
     this.shrinkWrap = false,
     this.updates = const {},
     this.installations = const {},
+    this.rating,
   });
   final List<VaultGame> games;
   final Map<int, SteamUpdateEvidence> updates;
   final Map<int, InstallationEvidence> installations;
   final ValueChanged<VaultGame> onOpen, onFavorite;
   final bool shrinkWrap;
+  final GameRating? Function(VaultGame, RatingKind)? rating;
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
@@ -480,6 +549,8 @@ class VaultGrid extends StatelessWidget {
         itemCount: games.length,
         itemBuilder: (_, i) => GameTile(
           game: games[i],
+          pcMetascore: rating?.call(games[i], RatingKind.pcCritic),
+          igdbRating: rating?.call(games[i], RatingKind.community),
           notInstalled:
               games[i].isSteam &&
               installations[games[i].appId]?.status ==

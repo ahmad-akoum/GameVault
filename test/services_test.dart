@@ -194,6 +194,73 @@ void main() {
       await store.save([], loaded.settings);
       expect((await store.load()).settings.accent, 1);
     });
+    test('newer primary blocks fallback and queued saves', () async {
+      await store.save([], const VaultSettings(accent: 1));
+      await store.save([], const VaultSettings(accent: 2));
+      final backup = await store.backup.readAsBytes();
+      const newer = '{"version":3,"futureData":["preserve"]}';
+      await store.file.writeAsString(newer);
+      final failure = throwsA(
+        isA<StorageFailure>().having(
+          (e) => e.message,
+          'message',
+          contains('newer version'),
+        ),
+      );
+      await expectLater(store.load(), failure);
+      await expectLater(store.save([], const VaultSettings()), failure);
+      expect(await store.file.readAsString(), newer);
+      expect(await store.backup.readAsBytes(), backup);
+      expect(await File('${store.file.path}.pending').exists(), isFalse);
+    });
+    test('newer recovery snapshot also blocks loading and saving', () async {
+      const newer = '{"version":3,"futureData":["preserve"]}';
+      await store.backup.writeAsString(newer);
+      await store.file.writeAsString('damaged');
+      await expectLater(store.load(), throwsA(isA<StorageFailure>()));
+      await expectLater(
+        store.save([], const VaultSettings()),
+        throwsA(isA<StorageFailure>()),
+      );
+      expect(await store.backup.readAsString(), newer);
+      expect(await store.file.readAsString(), 'damaged');
+    });
+    for (final primary in [false, true]) {
+      test(
+        'interruption at ${primary ? 'primary' : 'backup'} replacement preserves committed data',
+        () async {
+          await store.save([], const VaultSettings(accent: 1));
+          await store.save([], const VaultSettings(accent: 2));
+          final original = await store.file.readAsBytes();
+          final backup = await store.backup.readAsBytes();
+          var interrupt = true;
+          final target = primary ? store.file.path : store.backup.path;
+          final interrupted = LocalStore(
+            dir,
+            replace: (staged, destination) async {
+              if (interrupt && destination == target) {
+                expect(await staged.exists(), isTrue);
+                expect(await store.file.readAsBytes(), original);
+                throw const FileSystemException('Injected replacement failure');
+              }
+              return staged.rename(destination);
+            },
+          );
+          await expectLater(
+            interrupted.save([], const VaultSettings(accent: 3)),
+            throwsA(isA<StorageFailure>()),
+          );
+          final reopened = await LocalStore(dir).load();
+          expect(reopened.recovered, isFalse);
+          expect(reopened.settings.accent, 2);
+          expect(await store.backup.readAsBytes(), primary ? original : backup);
+          interrupt = false;
+          await interrupted.save([], const VaultSettings(accent: 3));
+          expect((await store.load()).settings.accent, 3);
+          expect(await store.backup.readAsBytes(), original);
+        },
+      );
+    }
     test('unreadable documents are preserved and block startup', () async {
       await store.file.writeAsString('bad');
       await expectLater(store.load(), throwsA(isA<StorageFailure>()));

@@ -25,8 +25,11 @@ class VaultSnapshot {
 /// Small, versioned local document. Serialized writes, flushed staging file,
 /// and previous-good backup keep interrupted saves recoverable on Windows.
 class LocalStore {
-  LocalStore(this.directory);
+  LocalStore(this.directory, {Future<File> Function(File, String)? replace})
+    : _replace = replace ?? ((staged, path) => staged.rename(path));
+  static const _currentVersion = 2;
   final Directory directory;
+  final Future<File> Function(File, String) _replace;
   Future<void> _tail = Future.value();
   RandomAccessFile? _lock;
   File get file => File(p.join(directory.path, 'vault.json'));
@@ -62,43 +65,12 @@ class LocalStore {
         continue;
       }
       try {
-        final j =
-            jsonDecode(await source.readAsString()) as Map<String, dynamic>;
-        if (j['version'] != 1 && j['version'] != 2) {
-          throw const FormatException('Unsupported storage version');
-        }
-        final games = (j['games'] as List).map((e) {
-          final data = Map<String, dynamic>.from(e);
-          for (final key in ['coverPath', 'heroPath']) {
-            final path = data[key];
-            if (path is String) {
-              data[key] = p.isAbsolute(path)
-                  ? path
-                  : p.join(directory.path, path);
-            }
-          }
-          _artworkPaths(
-            data,
-            (path) => p.isAbsolute(path) ? path : p.join(directory.path, path),
-          );
-          return VaultGame.fromJson(data);
-        }).toList();
-        if (games.map((g) => g.appId).toSet().length != games.length) {
-          throw const FormatException('Duplicate IDs');
-        }
-        final sessions = List<dynamic>.from(j['sessions'] ?? []);
-        for (final item in sessions) {
-          PlaySession.fromJson(Map<String, dynamic>.from(item));
-        }
-        if (sessions.map((s) => s['id']).toSet().length != sessions.length) {
-          throw const FormatException('Duplicate sessions');
-        }
-        return VaultSnapshot(
-          games,
-          VaultSettings.fromJson(Map<String, dynamic>.from(j['settings'])),
+        return _snapshot(
+          _decode(await source.readAsBytes()),
           recovered: source.path == backup.path,
-          sessions: sessions,
         );
+      } on StorageFailure {
+        rethrow;
       } catch (e) {
         stderr.writeln('Storage read failed (${source.path}): $e');
       }
@@ -109,6 +81,72 @@ class LocalStore {
       );
     }
     return const VaultSnapshot([], VaultSettings());
+  }
+
+  static Map<String, dynamic> _decode(List<int> bytes) {
+    final j = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+    final version = j['version'];
+    if (version is num && version > _currentVersion) {
+      throw const StorageFailure(
+        'This vault was saved by a newer version of GameVault. Open it with that version or later. Your files were preserved.',
+      );
+    }
+    if (version != 1 && version != _currentVersion) {
+      throw const FormatException('Unsupported storage version');
+    }
+    return j;
+  }
+
+  VaultSnapshot _snapshot(Map<String, dynamic> j, {bool recovered = false}) {
+    final games = (j['games'] as List).map((e) {
+      final data = Map<String, dynamic>.from(e);
+      for (final key in ['coverPath', 'heroPath']) {
+        final path = data[key];
+        if (path is String) {
+          data[key] = p.isAbsolute(path) ? path : p.join(directory.path, path);
+        }
+      }
+      _artworkPaths(
+        data,
+        (path) => p.isAbsolute(path) ? path : p.join(directory.path, path),
+      );
+      return VaultGame.fromJson(data);
+    }).toList();
+    if (games.map((g) => g.appId).toSet().length != games.length) {
+      throw const FormatException('Duplicate IDs');
+    }
+    final sessions = List<dynamic>.from(j['sessions'] ?? []);
+    for (final item in sessions) {
+      PlaySession.fromJson(Map<String, dynamic>.from(item));
+    }
+    if (sessions.map((s) => s['id']).toSet().length != sessions.length) {
+      throw const FormatException('Duplicate sessions');
+    }
+    return VaultSnapshot(
+      games,
+      VaultSettings.fromJson(Map<String, dynamic>.from(j['settings'])),
+      recovered: recovered,
+      sessions: sessions,
+    );
+  }
+
+  Future<({List<int> bytes, bool legacy})?> _readForSave(File source) async {
+    final List<int> bytes;
+    try {
+      bytes = await source.readAsBytes();
+    } on PathNotFoundException {
+      return null;
+    }
+    try {
+      final document = _decode(bytes);
+      _snapshot(document);
+      return (bytes: bytes, legacy: document['version'] == 1);
+    } on StorageFailure {
+      rethrow;
+    } catch (_) {
+      // A malformed primary must never replace a known-good backup.
+      return null;
+    }
   }
 
   // Keep originals and saved choices portable just like selected cover/hero paths.
@@ -139,7 +177,7 @@ class LocalStore {
     List<Map<String, dynamic>> sessions = const [],
   }) {
     final encoded = jsonEncode({
-      'version': 2,
+      'version': _currentVersion,
       'sessions': sessions,
       'games': games.map((g) {
         final data = g.toJson();
@@ -162,41 +200,28 @@ class LocalStore {
     final result = _tail.then((_) async {
       try {
         await directory.create(recursive: true);
+        final previous = await _readForSave(file);
+        if (previous == null) {
+          // Direct save callers must also respect a newer recovery snapshot.
+          await _readForSave(backup);
+        }
         final staging = File('${file.path}.pending');
         await staging.writeAsString(encoded, flush: true);
-        if (await file.exists()) {
-          // Only overwrite the backup when the current document is readable.
-          try {
-            final j = jsonDecode(await file.readAsString());
-            if (j is Map && (j['version'] == 1 || j['version'] == 2)) {
-              final previousGames = (j['games'] as List)
-                  .map((e) => VaultGame.fromJson(Map<String, dynamic>.from(e)))
-                  .toList();
-              VaultSettings.fromJson(Map<String, dynamic>.from(j['settings']));
-              if (previousGames.map((g) => g.appId).toSet().length !=
-                  previousGames.length) {
-                throw const FormatException('Duplicate IDs');
-              }
-              for (final item in (j['sessions'] as List? ?? [])) {
-                PlaySession.fromJson(Map<String, dynamic>.from(item));
-              }
-              final previousSessions = j['sessions'] as List? ?? [];
-              if (previousSessions.map((s) => s['id']).toSet().length !=
-                  previousSessions.length) {
-                throw const FormatException('Duplicate sessions');
-              }
-              if (j['version'] == 1 &&
-                  !await File('${file.path}.v1-backup').exists()) {
-                await file.copy('${file.path}.v1-backup');
-              }
-              await file.copy(backup.path);
-            }
-          } catch (_) {
-            /* Preserve existing known-good backup. */
+        if (previous != null) {
+          final legacyBackup = File('${file.path}.v1-backup');
+          if (previous.legacy && !await legacyBackup.exists()) {
+            final legacyStage = File('${legacyBackup.path}.pending');
+            await legacyStage.writeAsBytes(previous.bytes, flush: true);
+            await _replace(legacyStage, legacyBackup.path);
           }
-          await file.delete();
+          final backupStage = File('${backup.path}.pending');
+          await backupStage.writeAsBytes(previous.bytes, flush: true);
+          await _replace(backupStage, backup.path);
         }
-        await staging.rename(file.path);
+        // Replace in the same directory without deleting the original first.
+        await _replace(staging, file.path);
+      } on StorageFailure {
+        rethrow;
       } catch (e) {
         stderr.writeln('Storage save failed: $e');
         throw const StorageFailure(

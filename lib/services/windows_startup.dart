@@ -25,7 +25,11 @@ class WindowsStartup {
   final String executable;
   final Future<ProcessResult> Function(String, List<String>) run;
   static const key = r'HKCU\Software\Microsoft\Windows\CurrentVersion\Run';
-  String get command => '"$executable"';
+  String get command => '"$executable" --startup';
+
+  bool registeredHere(String? value) =>
+      value?.toLowerCase() == command.toLowerCase() ||
+      value?.toLowerCase() == '"$executable"'.toLowerCase();
   Future<String?> read() async {
     if (!allowed) return null;
     final result = await run('reg.exe', ['query', key, '/v', 'GameVault']);
@@ -36,7 +40,7 @@ class WindowsStartup {
   }
 
   bool owns(String value) => RegExp(
-    r'^"[^"\r\n]+[\\/]gamevault\.exe"$',
+    r'^"[^"\r\n]+[\\/]gamevault\.exe"(?: --startup)?$',
     caseSensitive: false,
   ).hasMatch(value);
   Future<void> restore(String? value) async {

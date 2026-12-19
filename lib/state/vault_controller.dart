@@ -18,6 +18,7 @@ import '../services/installed_storage.dart';
 import '../services/windows_startup.dart';
 import '../services/steam_playtime_service.dart';
 import 'playtime_overview_controller.dart';
+import 'ratings_controller.dart';
 
 class VaultController extends ChangeNotifier {
   VaultController({
@@ -29,13 +30,16 @@ class VaultController extends ChangeNotifier {
     this.epicScanner,
     this.storageService,
     this.startup,
+    this.ratings,
     SteamPlaytimeService? steamPlaytime,
   }) : playtime = steamPlaytime == null
            ? null
            : PlaytimeOverviewController(steamPlaytime) {
     playtime?.addListener(_playtimeChanged);
+    ratings?.addListener(_playtimeChanged);
   }
   final PlaytimeOverviewController? playtime;
+  final RatingsController? ratings;
   Timer? _playtimeMonitor;
   void _playtimeChanged() {
     if (!_closing) notifyListeners();
@@ -111,8 +115,7 @@ class VaultController extends ChangeNotifier {
     if (startup?.allowed != true) return;
     try {
       final command = await startup!.read();
-      startupRegistered =
-          command?.toLowerCase() == startup!.command.toLowerCase();
+      startupRegistered = startup!.registeredHere(command);
       startupMessage = command != null && !startupRegistered
           ? 'The startup path differs from this installation. Toggle on to update it.'
           : null;
@@ -547,6 +550,11 @@ class VaultController extends ChangeNotifier {
       storageBlocked = true;
     }
     initialized = true;
+    final gameRatings = ratings;
+    if (!storageBlocked && gameRatings != null) {
+      unawaited(gameRatings.load());
+      unawaited(gameRatings.refreshLibrary(games));
+    }
     if (!storageBlocked && playtime != null) {
       unawaited(refreshPlaytime(refresh: true, automatic: true));
       _playtimeMonitor = Timer.periodic(
@@ -634,6 +642,16 @@ class VaultController extends ChangeNotifier {
     }
     try {
       await store.save(next, nextSettings, sessions: tracker.toJson());
+      _sessionSavePending = false;
+      final gameRatings = ratings;
+      if (!_closing && gameRatings != null && next.length > games.length) {
+        final existing = games.map((game) => game.appId).toSet();
+        for (final added in next.where(
+          (game) => !existing.contains(game.appId),
+        )) {
+          unawaited(gameRatings.refresh(added));
+        }
+      }
       games = next;
       settings = nextSettings;
       notifyListeners();
@@ -965,10 +983,12 @@ class VaultController extends ChangeNotifier {
           }
         }
         final elapsed = _clock.elapsed.inSeconds;
-        if (before != tracker.sessions.length ||
+        _sessionSavePending |=
+            before != tracker.sessions.length ||
             openBefore != tracker.sessions.where((s) => s.open).length ||
             (tracker.sessions.any((s) => s.open) &&
-                elapsed - _lastCheckpoint >= 15)) {
+                elapsed - _lastCheckpoint >= 15);
+        if (_sessionSavePending) {
           if (await _commit(games, settings)) _lastCheckpoint = elapsed;
         }
         if (hadError ||
@@ -980,10 +1000,16 @@ class VaultController extends ChangeNotifier {
         }
       });
     } catch (_) {
-      tracker.closeAll('Monitoring unavailable');
-      trackingError =
-          'Game monitoring is unavailable. Unobserved time is not counted.';
-      notifyListeners();
+      await _mutate(() async {
+        _sessionSavePending |= tracker.sessions.any((s) => s.open);
+        tracker.closeAll('Monitoring unavailable');
+        trackingError =
+            'Game monitoring is unavailable. Unobserved time is not counted.';
+        if (_sessionSavePending && !_closing) {
+          await _commit(games, settings);
+        }
+        notifyListeners();
+      });
     }
   }
 
@@ -1162,10 +1188,12 @@ class VaultController extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _finalSessionSavePending = false;
+  bool _sessionSavePending = false;
 
   Future<void> shutdown() async {
     _closing = true;
+    final ratingsClosed = ratings?.close();
+    ratings?.removeListener(_playtimeChanged);
     _playtimeMonitor?.cancel();
     await playtime?.close();
     playtime?.removeListener(_playtimeChanged);
@@ -1176,17 +1204,18 @@ class VaultController extends ChangeNotifier {
     await _poll;
     await _startupJob;
     await _mutate(() async {
-      _finalSessionSavePending |= tracker.sessions.any((s) => s.open);
+      _sessionSavePending |= tracker.sessions.any((s) => s.open);
       tracker.closeAll('GameVault closed');
-      if (_finalSessionSavePending) {
-        _finalSessionSavePending = !await _commit(games, settings);
+      if (_sessionSavePending) {
+        await _commit(games, settings);
       }
     });
-    if (_finalSessionSavePending) {
+    if (_sessionSavePending) {
       throw StorageFailure(error ?? 'The final session could not be saved.');
     }
     storageBlocked = true;
     await _mutationTail;
+    await ratingsClosed;
     await store.close();
   }
 }
