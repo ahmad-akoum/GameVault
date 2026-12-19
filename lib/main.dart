@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
 import 'models/game.dart';
@@ -17,6 +18,9 @@ import 'services/steam_local_playtime.dart';
 import 'services/steam_playtime_service.dart';
 import 'services/steam_playtime_store.dart';
 import 'state/vault_controller.dart';
+import 'state/ratings_controller.dart';
+import 'services/rating_providers.dart';
+import 'services/research_rating_credentials.dart';
 import 'ui/theme.dart';
 import 'ui/vault_shell.dart';
 
@@ -46,6 +50,17 @@ Future<void> main() async {
         : p.join(p.dirname(Platform.resolvedExecutable), 'vault_data'),
   );
   final store = LocalStore(directory);
+  const candidate = bool.fromEnvironment('GAMEVAULT_CANDIDATE');
+  final research =
+      const bool.fromEnvironment('GAMEVAULT_PERSONAL') ||
+      candidate &&
+          dataPath.isNotEmpty &&
+          Platform.environment['GAMEVAULT_RATINGS_RESEARCH'] == '1';
+  final credentials = await loadResearchRatingCredentials(research: research);
+  final ratingsOptIn = research || credentials.isNotEmpty;
+  final cacheDays = int.tryParse(
+    Platform.environment['GAMEVAULT_RATING_CACHE_DAYS'] ?? '',
+  );
   final controller = VaultController(
     store: store,
     scanner: SteamScanner(),
@@ -57,6 +72,13 @@ Future<void> main() async {
       File(p.join(store.directory.path, 'storage_cache.json')),
     ),
     startup: WindowsStartup(),
+    ratings: ratingsOptIn
+        ? RatingsController(
+            directory,
+            RatingApi(http.Client(), credentials).providers,
+            retention: Duration(days: (cacheDays ?? 30).clamp(1, 90)),
+          )
+        : null,
     steamPlaytime: SteamPlaytimeService(
       SteamLocalPlaytimeProvider(),
       SteamPlaytimeStore(directory),

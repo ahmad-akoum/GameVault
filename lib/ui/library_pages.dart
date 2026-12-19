@@ -197,6 +197,7 @@ class _LibraryPageState extends State<LibraryPage> {
   bool needsUpdate = false;
   GameStatus? status;
   bool favoriteOnly = false;
+  LibraryRatingFilter ratingFilter = LibraryRatingFilter.all;
   final searchFocus = FocusNode();
   @override
   void initState() {
@@ -212,6 +213,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   Widget build(BuildContext context) {
+    final ratings = widget.controller.ratings;
     final games = queryLibrary(
       widget.controller.games,
       search: search,
@@ -221,6 +223,8 @@ class _LibraryPageState extends State<LibraryPage> {
       sort: sort,
       updates: widget.controller.steamUpdates,
       lastPlayed: widget.controller.tracker.lastPlayed,
+      rating: (game, kind) => ratings?.rating(game, kind)?.score,
+      ratingFilter: ratingFilter,
     );
     return CallbackShortcuts(
       bindings: {
@@ -285,7 +289,7 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
               const SizedBox(width: 12),
               SizedBox(
-                width: 180,
+                width: 242,
                 child: DropdownButtonFormField<LibrarySort>(
                   key: const ValueKey('librarySort'),
                   initialValue: sort,
@@ -293,7 +297,10 @@ class _LibraryPageState extends State<LibraryPage> {
                   decoration: const InputDecoration(labelText: 'Sort by'),
                   items: LibrarySort.values
                       .map(
-                        (s) => DropdownMenuItem(value: s, child: Text(s.label)),
+                        (s) => DropdownMenuItem(
+                          value: s,
+                          child: Text(s.label, maxLines: 2),
+                        ),
                       )
                       .toList(),
                   onChanged: (v) => setState(() => sort = v!),
@@ -311,6 +318,68 @@ class _LibraryPageState extends State<LibraryPage> {
               ],
             ],
           ),
+          if (ratings != null) ...[
+            const SizedBox(height: 8),
+            AdaptiveRow(
+              breakpoint: 565,
+              children: [
+                SizedBox(
+                  width: 190,
+                  child: DropdownButtonFormField<LibraryRatingFilter>(
+                    key: const ValueKey('libraryRatingFilter'),
+                    initialValue: ratingFilter,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Rating availability',
+                    ),
+                    onChanged: (value) => setState(() => ratingFilter = value!),
+                    items: [
+                      for (final option in LibraryRatingFilter.values)
+                        DropdownMenuItem(
+                          value: option,
+                          child: Text(option.label),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton.icon(
+                  key: const ValueKey('refreshLibraryRatings'),
+                  onPressed:
+                      ratings.refreshingLibrary ||
+                          ratings.refreshingGame ||
+                          !ratings.configured
+                      ? null
+                      : () => ratings.refreshLibrary(
+                          widget.controller.games,
+                          force: true,
+                        ),
+                  icon: ratings.refreshingLibrary
+                      ? const SizedBox.square(
+                          dimension: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh, size: 16),
+                  label: Text(
+                    ratings.refreshingLibrary
+                        ? 'Refreshing ratings… ${ratings.libraryCompleted}/${ratings.libraryTotal} games'
+                        : 'Refresh all game ratings',
+                  ),
+                ),
+              ],
+            ),
+            if (ratings.librarySummary case final summary?)
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    summary.message(),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ),
+          ],
           const SizedBox(height: 24),
           Expanded(
             child: games.isEmpty
@@ -320,13 +389,15 @@ class _LibraryPageState extends State<LibraryPage> {
                         search.isNotEmpty ||
                         status != null ||
                         needsUpdate ||
-                        favoriteOnly,
+                        favoriteOnly ||
+                        ratingFilter != LibraryRatingFilter.all,
                     favorites: widget.favorites,
                   )
                 : VaultGrid(
                     installations: widget.controller.installations,
                     updates: widget.controller.steamUpdates,
                     games: games,
+                    rating: widget.favorites ? null : ratings?.rating,
                     onOpen: widget.onOpen,
                     onFavorite: (g) => widget.controller.update(
                       g.appId,

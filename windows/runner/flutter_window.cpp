@@ -128,6 +128,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_APP + 42) {
+    OpenFromTray();
+    return 0;
+  }
   if (taskbar_created_ && message == taskbar_created_ && tray_visible_) {
     if (!AddTrayIcon()) OpenFromTray();
     return 0;

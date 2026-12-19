@@ -15,6 +15,7 @@ import '../services/steam_installation.dart';
 import '../services/steam_updates.dart';
 import 'steam_update_indicator.dart';
 import '../services/installed_storage.dart';
+import 'game_ratings.dart';
 
 class DetailsPage extends StatefulWidget {
   const DetailsPage({
@@ -185,6 +186,7 @@ class _DetailsPageState extends State<DetailsPage> {
           height: profileArtworkHeight(
             profile,
             MediaQuery.sizeOf(context).width,
+            viewportHeight: MediaQuery.sizeOf(context).height,
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(6),
@@ -229,6 +231,8 @@ class _DetailsPageState extends State<DetailsPage> {
                   ].join('  •  '),
                   style: TextStyle(color: scheme.onSurfaceVariant),
                 ),
+                const SizedBox(height: 10),
+                GameRatings(game: g, controller: c.ratings),
                 SizedBox(height: gap),
                 TrackingControls(
                   controller: c,
@@ -625,11 +629,6 @@ class _DetailsPageState extends State<DetailsPage> {
         SizedBox(height: gap),
         const Divider(),
         SizedBox(height: gap),
-        const SectionTitle('Critic ratings'),
-        const Text(
-          'Ratings are not connected. An authorized Metacritic or OpenCritic data source is required; no score is inferred.',
-        ),
-        const SizedBox(height: 24),
         SectionTitle('${g.sourceLabel} installation'),
         if (g.isSteam) _metadata(context, 'Steam AppID', '${g.appId}'),
         if (g.developer != null) _metadata(context, 'Developer', g.developer!),
@@ -754,13 +753,23 @@ class _DetailsPageState extends State<DetailsPage> {
 }
 
 /// Keep desktop sizes; constrain tall Expanded artwork in narrow Snap slots.
-double profileArtworkHeight(ProfileSize size, double width) {
+double profileArtworkHeight(
+  ProfileSize size,
+  double width, {
+  double? viewportHeight,
+}) {
   final desired = switch (size) {
     ProfileSize.compact => 180.0,
     ProfileSize.comfortable => 260.0,
     ProfileSize.expanded => 420.0,
   };
-  return width < 700
+  final fitted = width < 700
       ? desired.clamp(0.0, (width - 48).clamp(120.0, 650.0) * 9 / 16)
       : desired;
+  if (viewportHeight == null || size == ProfileSize.compact) return fitted;
+  final expandedLimit = (viewportHeight - 540).clamp(210.0, 420.0);
+  final limit = size == ProfileSize.expanded
+      ? expandedLimit
+      : expandedLimit - 20;
+  return fitted.clamp(0.0, limit);
 }

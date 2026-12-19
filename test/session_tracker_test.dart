@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,8 +7,36 @@ import 'package:gamevault/models/play_session.dart';
 import 'package:gamevault/services/session_tracker.dart';
 import 'package:gamevault/services/local_store.dart';
 import 'package:gamevault/services/steam_scanner.dart';
+import 'package:gamevault/services/windows_games.dart';
 import 'package:gamevault/state/vault_controller.dart';
 import 'services_test.dart' show fixtureDirectory, TestMetadata, TestHltb;
+
+class _MonitorPlatform implements GamePlatform {
+  final observation = Completer<WindowsSample>();
+  bool recovered = false;
+
+  @override
+  Future<WindowsSample> sample(List<VaultGame> games) =>
+      recovered ? Future.value(WindowsSample([], 0)) : observation.future;
+
+  @override
+  Future<void> launch(VaultGame game) async {}
+}
+
+class _MonitorStore extends LocalStore {
+  _MonitorStore(super.directory);
+  bool fail = false;
+
+  @override
+  Future<void> save(
+    List<VaultGame> games,
+    VaultSettings settings, {
+    List<Map<String, dynamic>> sessions = const [],
+  }) async {
+    if (fail) throw const StorageFailure('Injected save failure');
+    await super.save(games, settings, sessions: sessions);
+  }
+}
 
 void main() {
   late SessionTracker tracker;
@@ -31,6 +60,64 @@ void main() {
   }
 
   setUp(() => tracker = SessionTracker());
+  for (final scenario in ['checkpoint', 'next poll', 'immediate exit']) {
+    test('monitoring failure preserves closure through $scenario', () async {
+      final dir = await fixtureDirectory();
+      addTearDown(() => dir.delete(recursive: true));
+      final store = _MonitorStore(dir);
+      final platform = _MonitorPlatform();
+      final c = VaultController(
+        store: store,
+        scanner: SteamScanner(installationRoots: () async => []),
+        metadata: TestMetadata(),
+        hltb: TestHltb(),
+        platform: platform,
+      );
+      for (final seconds in [0, 2, 4]) {
+        c.tracker.sample(
+          now: origin.add(Duration(seconds: seconds)),
+          monotonicSeconds: seconds,
+          games: [
+            const GameObservation(11, 'Fixture', {'process'}, true),
+          ],
+          idleSeconds: 0,
+        );
+        if (seconds == 2) {
+          await store.save([], c.settings, sessions: c.tracker.toJson());
+        }
+      }
+      store.fail = scenario != 'checkpoint';
+      final poll = c.pollGames();
+      final exiting = scenario == 'immediate exit' ? c.shutdown() : null;
+      final failedExit = exiting == null
+          ? null
+          : expectLater(exiting, throwsA(isA<StorageFailure>()));
+      platform.observation.completeError(StateError('Process sample failed'));
+      await poll;
+      await failedExit;
+      if (store.fail) {
+        expect(
+          PlaySession.fromJson((await store.load()).sessions.single).open,
+          isTrue,
+        );
+        store.fail = false;
+      }
+      if (scenario == 'next poll') {
+        platform.recovered = true;
+        await c.pollGames();
+      }
+      if (scenario == 'immediate exit') await c.shutdown();
+      final session = PlaySession.fromJson(
+        (await store.load()).sessions.single,
+      );
+      expect(session.reason, 'Monitoring unavailable');
+      expect(session.endedAt, origin.add(const Duration(seconds: 4)));
+      expect(session.seconds, 4);
+      expect(session.activeSeconds, 4);
+      if (exiting == null) await c.shutdown();
+      c.dispose();
+    });
+  }
   test('60 second idle cutoff resumes without losing full duration', () {
     tick(0);
     for (var i = 2; i <= 70; i += 2) {

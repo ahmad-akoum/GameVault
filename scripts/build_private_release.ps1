@@ -2,11 +2,17 @@ param(
     [Parameter(Mandatory=$true)][string]$Version,
     [string]$BuildDirectory = 'build',
     [string]$SymbolDirectory = '',
-    [switch]$Candidate
+    [switch]$Candidate,
+    [switch]$Personal
 )
 $ErrorActionPreference = 'Stop'
 [string[]]$defineArgs = if ($Candidate) { @('--dart-define=GAMEVAULT_CANDIDATE=true') } else { @() }
 [string[]]$assembleDefines = if ($Candidate) { @('-dDartDefines=' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('GAMEVAULT_CANDIDATE=true'))) } else { @() }
+if ($Personal) {
+    if ($Candidate) { throw 'Select only one build mode' }
+    $defineArgs = @('--dart-define=GAMEVAULT_PERSONAL=true')
+    $assembleDefines = @('-dDartDefines=' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('GAMEVAULT_PERSONAL=true')))
+}
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected semantic version' }
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Push-Location -LiteralPath $projectRoot

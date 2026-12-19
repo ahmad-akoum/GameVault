@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.6.0
+
+### Added
+- Optional PC Metascores via IsThereAnyDeal and privately configured game-wide IGDB ratings.
+- Rating sorts, availability filters, and individual or library-wide refresh in the configured app.
+- Compact Metacritic and IGDB badges on My Library artwork tiles.
+
+### Changed
+- Profile ratings use aligned cards, larger scores, and neutral theme surfaces.
+- Library rating controls include all availability states and full sort labels.
+- Library-wide refresh shows its progress across all games and reports the outcome.
+
+
+### Known limitations
+- Public live ratings require a personal IsThereAnyDeal key. RAWG and IGDB remain private-build integrations.
+- GameVault leaves ambiguous editions and unmatched games unrated. Console ratings and Metacritic User Scores are deferred.
+- Metro Exodus: Enhanced Edition remains unrated for PC critics until an exact authorized provider supplies its Metascore.
+
+### Fixed
+- Skip duplicate Windows sign-in launches and restore existing windows on manual launch.
+- Removed the obsolete critic-rating placeholder from game profiles.
+- Refuse to open or overwrite a vault written by a newer GameVault version.
+- Replace vault files without removing the committed primary or backup first.
+- Save sessions closed by a monitoring failure and retry pending saves on exit.
+
 ## 2.5.2
 
 ### Added

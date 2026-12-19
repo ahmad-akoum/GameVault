@@ -6,7 +6,11 @@ publishes a release automatically.
 
 A local-first Flutter Windows game library: discover installed games, choose what to import, launch them, and track new play sessions.
 
-**V2.5.0 - Theme Studio, Windows tray and Storage Overview.**
+**V2.6.0 — Optional PC critic scores, safer vault saves and single-instance startup.**
+
+The public Windows app works without credentials. [Configure IsThereAnyDeal](docs/features/game_ratings.md)
+for PC Metascores. RAWG fallback and game-wide IGDB community ratings are
+restricted to privately configured builds.
 
 [Download the Windows release](https://github.com/ahmad-akoum/GameVault/releases/latest).
 Play Game launches normally; Update Available opens the game in Steam for manual
@@ -17,7 +21,7 @@ artwork, update filtering, play-history sorting, sidebar collapse, cached storag
 details, guarded Windows startup settings, and experimental Epic discovery.
 See [release notes](docs/releases/v2.4.0.md).
 
-See the [V2.5.0 release notes](docs/releases/v2.5.0.md) for changes and upgrade instructions.
+See the [V2.6.0 release notes](docs/releases/v2.6.0.md) for changes and upgrade instructions.
 
 ## Supported platform
 Windows x64 desktop. Flutter 3.38.5, Dart 3.10.4 and Visual Studio 2022 with Desktop development with C++ were used for validation. Android is not a supported GameVault release; prior Android build success does not establish working desktop integrations on a phone.
