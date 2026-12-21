@@ -58,8 +58,13 @@ class Fixture {
   final Directory root, destination;
   final LocalStore store;
   static Future<Fixture> open({bool completion = true}) async {
-    final root = await Directory.systemTemp.createTemp('gamevault-data-test-');
-    addTearDown(() => root.delete(recursive: true));
+    final temporary = await Directory.systemTemp.createTemp(
+      'gamevault-data-test-',
+    );
+    addTearDown(() => temporary.delete(recursive: true));
+    // Hosted Windows runners may return an alias for their temp directory.
+    // Start with the physical fixture path so tests exercise real child paths.
+    final root = Directory(await temporary.resolveSymbolicLinks());
     final store = LocalStore(Directory(p.join(root.path, 'original')));
     await store.artwork.create(recursive: true);
     final paths = [
