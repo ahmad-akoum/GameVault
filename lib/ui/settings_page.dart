@@ -7,6 +7,7 @@ import 'responsive.dart';
 import 'app_version.dart';
 import 'appearance_controls.dart';
 import 'tracking_controls.dart';
+import 'data_management.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({
@@ -49,6 +50,10 @@ class SettingsPage extends StatelessWidget {
               : null,
         ),
         const SizedBox(height: 20),
+        if (c.dataManagement != null) ...[
+          DataManagement(controller: c),
+          const SizedBox(height: 20),
+        ],
         TrackingSettings(controller: c),
         AppearanceControls(controller: c),
         const SizedBox(height: 32),

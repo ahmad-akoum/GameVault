@@ -1,3 +1,4 @@
+import 'calendar_day.dart';
 import 'vault_gradient.dart';
 import 'artwork_presentation.dart';
 
@@ -198,6 +199,8 @@ class VaultGame {
     this.executablePath,
     this.collections = const [],
     this.progressPercent,
+    this.firstCompletionDay,
+    this.firstFullCompletionDay,
     this.steamLifetimeEnabled = true,
     this.steamUpdateNotifications = true,
     GameSource? source,
@@ -224,6 +227,43 @@ class VaultGame {
   final String? executablePath;
   final List<String> collections;
   final int? progressPercent;
+  final DateTime? firstCompletionDay, firstFullCompletionDay;
+
+  VaultGame withStatus(GameStatus next, DateTime localToday) {
+    if (next == status) return this;
+    final day = calendarDay(localToday);
+    final alreadyCompleted =
+        status == GameStatus.completed || status == GameStatus.completionist;
+    final newFullDate =
+        next == GameStatus.completionist &&
+        (firstCompletionDay == null || !day.isBefore(firstCompletionDay!));
+    return copy(
+      status: next,
+      firstCompletionDay:
+          !alreadyCompleted &&
+              firstFullCompletionDay == null &&
+              (next == GameStatus.completed || next == GameStatus.completionist)
+          ? firstCompletionDay ?? day
+          : firstCompletionDay,
+      firstFullCompletionDay: newFullDate
+          ? firstFullCompletionDay ?? day
+          : firstFullCompletionDay,
+    );
+  }
+
+  VaultGame withCompletionDates(DateTime? first, DateTime? full) {
+    if (first != null && full != null && full.isBefore(first)) {
+      throw ArgumentError(
+        '100% completion cannot be earlier than first completion.',
+      );
+    }
+    return copy(
+      replaceCompletionDates: true,
+      firstCompletionDay: first,
+      firstFullCompletionDay: full,
+    );
+  }
+
   bool get isManual => source == GameSource.local;
   final int appId;
   final String title, installPath, libraryPath;
@@ -269,6 +309,9 @@ class VaultGame {
     String? executablePath,
     List<String>? collections,
     int? progressPercent,
+    DateTime? firstCompletionDay,
+    DateTime? firstFullCompletionDay,
+    bool replaceCompletionDates = false,
     bool? steamLifetimeEnabled,
     bool? steamUpdateNotifications,
     bool clearProgress = false,
@@ -304,6 +347,12 @@ class VaultGame {
         ? null
         : executablePath ?? this.executablePath,
     collections: collections ?? this.collections,
+    firstCompletionDay: replaceCompletionDates
+        ? firstCompletionDay
+        : firstCompletionDay ?? this.firstCompletionDay,
+    firstFullCompletionDay: replaceCompletionDates
+        ? firstFullCompletionDay
+        : firstFullCompletionDay ?? this.firstFullCompletionDay,
     progressPercent: clearProgress
         ? null
         : progressPercent ?? this.progressPercent,
@@ -338,6 +387,10 @@ class VaultGame {
     'executablePath': executablePath,
     'collections': collections,
     'progressPercent': progressPercent,
+    if (firstCompletionDay != null)
+      'firstCompletionDay': calendarKey(firstCompletionDay!),
+    if (firstFullCompletionDay != null)
+      'firstFullCompletionDay': calendarKey(firstFullCompletionDay!),
   };
   factory VaultGame.fromJson(Map<String, dynamic> j) => VaultGame(
     appId: j['appId'] as int,
@@ -376,6 +429,12 @@ class VaultGame {
     metadataMessage: j['metadataMessage'] as String?,
     executablePath: j['executablePath'] as String?,
     collections: List<String>.from(j['collections'] ?? []),
+    firstCompletionDay: j['firstCompletionDay'] == null
+        ? null
+        : parseCalendarDay(j['firstCompletionDay'] as String),
+    firstFullCompletionDay: j['firstFullCompletionDay'] == null
+        ? null
+        : parseCalendarDay(j['firstFullCompletionDay'] as String),
     progressPercent: (j['progressPercent'] as int?)?.clamp(0, 100),
   );
 }

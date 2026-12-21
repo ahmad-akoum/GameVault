@@ -50,30 +50,21 @@ and skipped entries. Duplicate provider identities share work. The same
 queue coordinates game and library refreshes, and per-game refresh shows a
 completion message alongside any provider-specific errors.
 
-### Public Windows setup
+### Public distribution
 
-No key is needed for library management or tracking. To enable PC critic scores,
-register your own application with [IsThereAnyDeal](https://docs.isthereanydeal.com/)
-and follow its API terms. Run this in Windows PowerShell as your usual user.
-Enter the key at the masked prompt only. Restart GameVault.
+V2.7.0 public builds have no live ratings or credential setup. They leave
+existing credentials and cache files in place and do not load them. Statistics,
+library features and Data Management work without rating providers. No API
+credentials or rating caches are distributed.
 
-```powershell
-$dir = Join-Path $env:LOCALAPPDATA 'GameVault\credentials'
-New-Item -ItemType Directory -Force $dir | Out-Null
-Read-Host 'IsThereAnyDeal API key' -AsSecureString |
-  ConvertFrom-SecureString |
-  Set-Content -Encoding ASCII (Join-Path $dir 'itad-key.dpapi')
-```
+IsThereAnyDeal's guidance for this release described attribution and conditions
+on public display, allowed caching while using its API, and flagged that some
+Metascores can refer to other platforms. It also reported closed registrations
+and recommended an intermediary server. GameVault public builds do not use
+this service. Source labels and links remain in the private ratings interface.
 
-Windows encrypts this file for the current account. Remove the key file and
-restart to stop requests. A configured client sends supported game identifiers
-to IsThereAnyDeal on refresh, including automatic checks on launch. Cached
-results stay in the local vault. Do not redistribute the cache. GameVault is
-independent of IsThereAnyDeal. The public build reads only this key and does
-not provide live IGDB or RAWG. IGDB requires confidential Twitch credentials,
-and RAWG requires page-level attribution and links. Neither is bundled.
-
-Private builds use separately provisioned Windows credentials. Research candidates
+The credential loader exits before reading local files outside private modes.
+Personal builds use separately provisioned Windows credentials. Research candidates
 require a vault override and explicit research opt-in. The Twitch token stays
 in memory and is renewed once after rejection.
 

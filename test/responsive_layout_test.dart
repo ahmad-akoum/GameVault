@@ -12,7 +12,7 @@ import 'package:gamevault/ui/collections_page.dart';
 import 'package:gamevault/ui/detected_page.dart';
 import 'package:gamevault/ui/details_page.dart';
 import 'package:gamevault/ui/settings_page.dart';
-import 'package:gamevault/ui/activity_pages.dart';
+import 'package:gamevault/ui/statistics_page.dart';
 import 'package:gamevault/ui/artwork_manager.dart';
 import 'package:gamevault/ui/artwork_viewer.dart';
 import 'package:gamevault/ui/theme.dart';
@@ -186,7 +186,7 @@ void main() {
       }
       await page(
         StatisticsPage(controller: c, onOpen: (_) {}),
-        'Process ended',
+        'Session history',
       );
       await page(
         SettingsPage(controller: c, onScan: () {}),
@@ -288,7 +288,7 @@ void main() {
         'My Library',
         'Favorites',
         'Collections',
-        'Activity',
+        'Statistics',
         'Settings',
         'Home',
       ]) {

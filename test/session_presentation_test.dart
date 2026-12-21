@@ -7,6 +7,7 @@ import 'package:gamevault/services/local_store.dart';
 import 'package:gamevault/services/steam_scanner.dart';
 import 'package:gamevault/state/vault_controller.dart';
 import 'package:gamevault/ui/activity_pages.dart';
+import 'package:gamevault/ui/statistics_page.dart';
 import 'package:gamevault/ui/appearance_controls.dart';
 import 'package:gamevault/ui/details_page.dart';
 import 'package:gamevault/ui/session_presentation.dart';
@@ -245,7 +246,7 @@ void main() {
           home: Scaffold(body: ActivitySummary(controller: c)),
         ),
       );
-      expect(find.text('Unknown'), findsNWidgets(2));
+      expect(find.text('Unknown'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(() async {
@@ -340,7 +341,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Unknown'), findsWidgets);
+      expect(find.textContaining('incomplete records'), findsNothing);
       expect(
         find.text('Your first tracked session will appear here.'),
         findsNothing,
@@ -365,7 +366,7 @@ void main() {
         ),
       );
       await tester.scrollUntilVisible(
-        find.text('No active playtime recorded in the last seven days.'),
+        find.text('No confirmed active playtime in this range.'),
         200,
         scrollable: find.byType(Scrollable).first,
       );

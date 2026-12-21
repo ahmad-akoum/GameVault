@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.7.0
+
+### Added
+- Settings now includes portable backups, verified restore with rollback, and configurable daily or weekly backups.
+- Game Library and session history export to CSV and JSON.
+- Statistics date ranges, multi-resolution trends, activity calendar, date drill-down, game rankings and session analytics.
+- A current library snapshot and optional first-completion and 100% completion dates.
+- A lightweight annual recap in the year filters.
+
+### Changed
+- Statistics replaces Activity. Recorded period charts remain separate from accepted lifetime estimates.
+- The vault preserves a verified pre-migration copy before first writing completion dates.
+- Public builds leave ITAD, RAWG and IGDB ratings retrieval disabled. Privately configured builds retain their separate providers.
+
+### Fixed
+- Incomplete records outside a period no longer make unrelated active totals unknown.
+- Short trend charts show exact durations, and peak-day labels follow the selected playtime mode.
+- Backup retention labels stay readable, and an unavailable custom folder explains how to retry.
+
+### Known limitations
+- Undated historical completions and unrecorded playtime cannot be reconstructed. Concurrent games contribute their recorded runtime independently.
+- Portable backups omit provider caches, downloaded artwork, external artwork and credentials. Restoring takes effect after exiting and reopening GameVault.
+
 ## 2.6.0
 
 ### Added

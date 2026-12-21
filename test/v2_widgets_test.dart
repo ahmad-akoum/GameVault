@@ -188,11 +188,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.bar_chart_rounded));
       await tester.pumpAndSettle();
-      expect(find.text('Your activity'), findsOneWidget);
-      expect(
-        find.text('Your first tracked session will appear here.'),
-        findsOneWidget,
-      );
+      expect(find.widgetWithText(PageHeading, 'Statistics'), findsOneWidget);
+      expect(find.text('Recorded sessions'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.tap(find.byIcon(Icons.folder_outlined));
       await tester.pumpAndSettle();

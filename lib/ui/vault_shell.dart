@@ -8,7 +8,7 @@ import 'library_pages.dart';
 import 'detected_page.dart';
 import 'details_page.dart';
 import 'settings_page.dart';
-import 'activity_pages.dart';
+import 'statistics_page.dart';
 import 'collections_page.dart';
 import 'theme.dart';
 import 'storage_overview_page.dart';
@@ -229,7 +229,7 @@ class _VaultShellState extends State<VaultShell> {
                   _nav(1, Icons.grid_view_outlined, 'My Library', compact),
                   _nav(2, Icons.favorite_border, 'Favorites', compact),
                   _nav(6, Icons.folder_outlined, 'Collections', compact),
-                  _nav(5, Icons.bar_chart_rounded, 'Activity', compact),
+                  _nav(5, Icons.bar_chart_rounded, 'Statistics', compact),
                   _nav(8, Icons.storage_outlined, 'Storage Overview', compact),
                   const SizedBox(height: 24),
                   Padding(

@@ -8,4 +8,5 @@ Steam metadata/artwork and HowLongToBeat remain external services. Their tradema
 
 Live HLTB website search, refresh and script inspection are disabled in V2.2.0 pending an authorized integration. Saved estimates and saved match candidates remain local and visible. This change does not claim to resolve every licensing question about HLTB data. No HLTB data or personal vault is bundled in the release.
 
-Ratings are V3 research only; no RAWG or Twitch/IGDB secrets are bundled.
+Public V2.7.0 disables ITAD, RAWG and IGDB ratings retrieval. Distributables
+contain no provider credentials or cached rating data.
