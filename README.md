@@ -6,11 +6,10 @@ publishes a release automatically.
 
 A local-first Flutter Windows game library: discover installed games, choose what to import, launch them, and track new play sessions.
 
-**V2.6.0 — Optional PC critic scores, safer vault saves and single-instance startup.**
+**V2.7.0 — Statistics, completion dates, and portable backups.**
 
-The public Windows app works without credentials. [Configure IsThereAnyDeal](docs/features/game_ratings.md)
-for PC Metascores. RAWG fallback and game-wide IGDB community ratings are
-restricted to privately configured builds.
+The public Windows app works without credentials. Live ITAD, RAWG and IGDB
+ratings are paused in the public build. See the [ratings documentation](docs/features/game_ratings.md).
 
 [Download the Windows release](https://github.com/ahmad-akoum/GameVault/releases/latest).
 Play Game launches normally; Update Available opens the game in Steam for manual
@@ -21,7 +20,7 @@ artwork, update filtering, play-history sorting, sidebar collapse, cached storag
 details, guarded Windows startup settings, and experimental Epic discovery.
 See [release notes](docs/releases/v2.4.0.md).
 
-See the [V2.6.0 release notes](docs/releases/v2.6.0.md) for changes and upgrade instructions.
+See the [V2.7.0 release notes](docs/releases/v2.7.0.md) for changes and upgrade instructions.
 
 ## Supported platform
 Windows x64 desktop. Flutter 3.38.5, Dart 3.10.4 and Visual Studio 2022 with Desktop development with C++ were used for validation. Android is not a supported GameVault release; prior Android build success does not establish working desktop integrations on a phone.
@@ -36,6 +35,8 @@ Windows x64 desktop. Flutter 3.38.5, Dart 3.10.4 and Visual Studio 2022 with Des
 - Steam local lifetime-playtime retrieval without API keys, automatic provisional estimates, explicit historical baseline/overlap adjustment and a compact Playtime Overview. Accepted baselines are preserved across cache refreshes.
 - Independent cover/banner crop positioning and zoom, Fit Entire Image and Fit with Blurred Background; original image files remain unchanged.
 - Total observed session time and activity-adjusted time; configurable 60-second idle and 10-second focus-loss defaults, session history and dashboard statistics.
+- Statistics with ten date ranges, playtime trends, an activity calendar, game rankings, session analytics and an annual recap. Completion dates are optional and editable.
+- Verified local backups and restart-based restore with rollback protection, configurable automatic backups, and CSV library and JSON session exports.
 - Keyboard/mouse and existing XInput activity; standard DualSense Raw Input observation with drift/noise thresholds. Owner gameplay acceptance covered DualSense Bluetooth with Steam Input both enabled and disabled.
 - Dark, Light and System appearance; Cobalt, Crimson, Emerald, Amethyst, Obsidian and Midnight presets; separate accent/background/surface custom colors with preview. Surface hues adapt to mode for readable contrast.
 - Compact, Comfortable and Expanded game profiles with a persistent size preference.
@@ -74,14 +75,14 @@ This builds a candidate with Windows startup registration disabled. Use a fresh 
 ## Privacy and limitations
 Data is stored in vault_data beside the executable, or the directory selected by GAMEVAULT_DATA_DIR. The application keeps no keystroke or controller-button history. Metadata services receive requests; local tracking is not an authenticated Steam account integration.
 
-Steam's local cache can supply historical runtime, which may contain AFK time. Full overlap is an assumption, not proof of lifetime active gameplay. Provisional estimates stay on profiles; Activity uses accepted estimates or measured active time. Missing/stale data and account changes require review. Historical AFK time cannot be reconstructed. Monitoring needs GameVault to remain open. Two-second process sampling and 15-second checkpoints are approximate; recent unsaved time may be lost after a crash. Global activity is an estimate, so reading or cutscenes can be classified inactive. Protected processes and unusual launchers may need an explicit executable selection.
+Steam's local cache can supply historical runtime, which may contain AFK time. Full overlap is an assumption. Provisional estimates stay on profiles. Statistics uses accepted estimates or measured time for lifetime views and recorded sessions for dated views. Missing or stale data and account changes require review. Historical AFK time cannot be reconstructed. Monitoring needs GameVault to remain open. Two-second process sampling and 15-second checkpoints are approximate. Recent unsaved time may be lost after a crash. Global activity is an estimate, so reading or cutscenes can be classified inactive. Protected processes and unusual launchers may need an explicit executable selection.
 
 Windows high-refresh frame measurements and clean-machine installation remain unverified. The scrolling changes do not establish a measured 120/180 FPS result.
 
 Live HowLongToBeat search, saved-match selection and refresh were restored in
 V2.3 and are retained in V2.4. This is an independent, unofficial integration;
 service availability and distribution permissions are not guaranteed. Existing
-saved values remain local. Ratings remain reserved for V3.
+saved values remain local.
 
 ## Screenshots
 Screenshots of personal libraries are intentionally excluded. No private artwork cache or game/session database is distributed.

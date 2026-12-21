@@ -11,7 +11,7 @@ import 'package:gamevault/services/steam_local_playtime.dart';
 import 'package:gamevault/services/steam_playtime_store.dart';
 import 'package:gamevault/services/steam_scanner.dart';
 import 'package:gamevault/state/vault_controller.dart';
-import 'package:gamevault/ui/activity_pages.dart';
+import 'package:gamevault/ui/statistics_page.dart';
 import 'package:gamevault/ui/playtime_overview.dart';
 import 'package:gamevault/ui/session_presentation.dart';
 import 'package:gamevault/ui/theme.dart';
@@ -853,27 +853,39 @@ void main() {
       Future<void> render() => tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: StatisticsPage(controller: c, onOpen: (_) {}),
+            body: StatisticsPage(
+              key: ValueKey(c.games.single.steamLifetimeEnabled),
+              controller: c,
+              onOpen: (_) {},
+            ),
           ),
         ),
       );
       await render();
       await tester.pumpAndSettle();
-      expect(find.text('LIFETIME ESTIMATE'), findsOneWidget);
+      expect(find.text('Lifetime estimate'), findsOneWidget);
       expect(find.text(sessionDuration(5580)), findsWidgets);
-      expect(find.text('SESSIONS'), findsOneWidget);
+      expect(find.text('Recorded sessions'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Synthetic game'),
+        find.textContaining('Accepted lifetime estimate ·'),
         250,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Accepted lifetime estimate'), findsOneWidget);
+      expect(
+        find.textContaining('Accepted lifetime estimate ·'),
+        findsOneWidget,
+      );
       await tester.runAsync(() => c.setSteamPreferences(11, lifetime: false));
       await render();
       await tester.pumpAndSettle();
-      expect(find.text('Accepted lifetime estimate'), findsNothing);
-      expect(find.text('GameVault measured active'), findsOneWidget);
-      expect(find.text(sessionDuration(1800)), findsWidgets);
+      expect(find.textContaining('Accepted lifetime estimate ·'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Recorded · 30m'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Recorded · 30m'), findsOneWidget);
+
       expect(c.tracker.sessions.single.seconds, 3600);
       expect(c.tracker.sessions.single.activeSeconds, 1800);
       expect(c.tracker.sessions.single.daily.values.single, 3600);

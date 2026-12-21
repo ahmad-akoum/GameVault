@@ -1,3 +1,4 @@
+import 'completion_dates.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 
@@ -448,9 +449,20 @@ class _DetailsPageState extends State<DetailsPage> {
                       (s) => DropdownMenuItem(value: s, child: Text(s.label)),
                     )
                     .toList(),
-                onChanged: (s) =>
-                    c.update(g.appId, (current) => current.copy(status: s)),
+                onChanged: (s) {
+                  if (s != null) {
+                    c.update(
+                      g.appId,
+                      (current) => current.withStatus(s, DateTime.now()),
+                    );
+                  }
+                },
               ),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => editCompletionDates(context, c, g),
+              icon: const Icon(Icons.event_available_outlined, size: 18),
+              label: const Text('Completion dates'),
             ),
             OutlinedButton.icon(
               onPressed: () => c.update(

@@ -1,6 +1,10 @@
 # Integration decisions — 13 October 2026
 
-## Critic ratings: deferred to V3
+## Critic ratings research
+
+This section records the October research before GameVault's ratings
+implementation. For the V2.7.0 public restriction and private provider
+behavior, see [Game ratings](features/game_ratings.md).
 
 No authorized rating-data source was verified for this release. V2 does not fetch,
 cache, display or fabricate Metacritic/OpenCritic scores. The detail page states

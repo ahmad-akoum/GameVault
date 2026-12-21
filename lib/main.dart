@@ -22,6 +22,9 @@ import 'state/ratings_controller.dart';
 import 'services/rating_providers.dart';
 import 'services/research_rating_credentials.dart';
 import 'ui/theme.dart';
+import 'ui/app_version.dart';
+import 'services/vault_backup.dart';
+import 'state/data_management_controller.dart';
 import 'ui/vault_shell.dart';
 
 Future<void> main() async {
@@ -57,12 +60,21 @@ Future<void> main() async {
           dataPath.isNotEmpty &&
           Platform.environment['GAMEVAULT_RATINGS_RESEARCH'] == '1';
   final credentials = await loadResearchRatingCredentials(research: research);
-  final ratingsOptIn = research || credentials.isNotEmpty;
   final cacheDays = int.tryParse(
     Platform.environment['GAMEVAULT_RATING_CACHE_DAYS'] ?? '',
   );
   final controller = VaultController(
     store: store,
+    dataManagement: DataManagementController(
+      VaultBackup(
+        store,
+        appVersion: await AppVersionLabel.readInstalledVersion() ?? 'unknown',
+      ),
+      defaultLocation: DataManagementController.defaultFor(
+        directory,
+        isolated: candidate || dataPath.isNotEmpty,
+      ),
+    ),
     scanner: SteamScanner(),
     metadata: SteamMetadataProvider(store.artwork),
     hltb: WebsiteHltbProvider(),
@@ -72,7 +84,7 @@ Future<void> main() async {
       File(p.join(store.directory.path, 'storage_cache.json')),
     ),
     startup: WindowsStartup(),
-    ratings: ratingsOptIn
+    ratings: research
         ? RatingsController(
             directory,
             RatingApi(http.Client(), credentials).providers,

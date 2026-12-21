@@ -19,6 +19,8 @@ import '../services/windows_startup.dart';
 import '../services/steam_playtime_service.dart';
 import 'playtime_overview_controller.dart';
 import 'ratings_controller.dart';
+import 'data_management_controller.dart';
+import '../services/vault_backup.dart';
 
 class VaultController extends ChangeNotifier {
   VaultController({
@@ -31,6 +33,7 @@ class VaultController extends ChangeNotifier {
     this.storageService,
     this.startup,
     this.ratings,
+    this.dataManagement,
     SteamPlaytimeService? steamPlaytime,
   }) : playtime = steamPlaytime == null
            ? null
@@ -40,6 +43,8 @@ class VaultController extends ChangeNotifier {
   }
   final PlaytimeOverviewController? playtime;
   final RatingsController? ratings;
+  final DataManagementController? dataManagement;
+  String? restoreNotice;
   Timer? _playtimeMonitor;
   void _playtimeChanged() {
     if (!_closing) notifyListeners();
@@ -533,6 +538,7 @@ class VaultController extends ChangeNotifier {
   Future<void> initialize() async {
     try {
       await store.acquireLock();
+      restoreNotice = await dataManagement?.restore.applyOnStartup();
       final snapshot = await store.load();
       games = snapshot.games;
       settings = snapshot.settings;
@@ -540,6 +546,9 @@ class VaultController extends ChangeNotifier {
       if (snapshot.recovered) {
         error = 'Your library was recovered from its previous saved version.';
       }
+    } on DataManagementFailure catch (e) {
+      fatalError = e.message;
+      storageBlocked = true;
     } on StorageFailure catch (e) {
       fatalError = e.message;
       storageBlocked = true;
@@ -562,7 +571,11 @@ class VaultController extends ChangeNotifier {
         (_) => refreshPlaytime(refresh: true, automatic: true),
       );
     }
-    if (!storageBlocked) unawaited(refreshStartup());
+    if (!storageBlocked) {
+      unawaited(refreshStartup());
+      final data = dataManagement;
+      if (data != null) unawaited(_initializeManagement(data));
+    }
     if (!storageBlocked && platform != null) {
       if (platform is WindowsGames) unawaited(refreshInstallationBadges());
       _clock.start();
@@ -574,6 +587,29 @@ class VaultController extends ChangeNotifier {
       );
     }
     notifyListeners();
+  }
+
+  Future<void> _initializeManagement(DataManagementController data) async {
+    try {
+      await data.initialize((stage, kind, owner) async {
+        BackupPreview? snapshot;
+        await _mutate(() async {
+          if (_closing || storageBlocked) {
+            throw const DataManagementFailure(
+              'GameVault is closing or its data is unavailable.',
+            );
+          }
+          await store.save(games, settings, sessions: tracker.toJson());
+          snapshot = await data.backup.capture(stage, kind, owner);
+        });
+        return snapshot!;
+      });
+    } catch (_) {
+      data.failed = true;
+      data.message =
+          'Backup settings could not be opened. Your vault remains available.';
+    }
+    if (!_closing) notifyListeners();
   }
 
   Future<void>? _badgeRefresh;
@@ -1192,6 +1228,7 @@ class VaultController extends ChangeNotifier {
 
   Future<void> shutdown() async {
     _closing = true;
+    final dataClosed = dataManagement?.stop();
     final ratingsClosed = ratings?.close();
     ratings?.removeListener(_playtimeChanged);
     _playtimeMonitor?.cancel();
@@ -1216,6 +1253,7 @@ class VaultController extends ChangeNotifier {
     storageBlocked = true;
     await _mutationTail;
     await ratingsClosed;
+    await dataClosed;
     await store.close();
   }
 }

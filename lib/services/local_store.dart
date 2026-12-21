@@ -27,13 +27,14 @@ class VaultSnapshot {
 class LocalStore {
   LocalStore(this.directory, {Future<File> Function(File, String)? replace})
     : _replace = replace ?? ((staged, path) => staged.rename(path));
-  static const _currentVersion = 2;
+  static const _currentVersion = 3;
   final Directory directory;
   final Future<File> Function(File, String) _replace;
   Future<void> _tail = Future.value();
   RandomAccessFile? _lock;
   File get file => File(p.join(directory.path, 'vault.json'));
   File get backup => File('${file.path}.bak');
+  File get preCompletionBackup => File('${file.path}.pre-v3-backup');
   Directory get artwork => Directory(p.join(directory.path, 'artwork'));
   Future<void> acquireLock() async {
     await directory.create(recursive: true);
@@ -83,6 +84,9 @@ class LocalStore {
     return const VaultSnapshot([], VaultSettings());
   }
 
+  /// Strictly validate a single document without creating files or falling back.
+  VaultSnapshot validateDocument(List<int> bytes) => _snapshot(_decode(bytes));
+
   static Map<String, dynamic> _decode(List<int> bytes) {
     final j = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
     final version = j['version'];
@@ -91,7 +95,7 @@ class LocalStore {
         'This vault was saved by a newer version of GameVault. Open it with that version or later. Your files were preserved.',
       );
     }
-    if (version != 1 && version != _currentVersion) {
+    if (version != 1 && version != 2 && version != _currentVersion) {
       throw const FormatException('Unsupported storage version');
     }
     return j;
@@ -112,6 +116,14 @@ class LocalStore {
       );
       return VaultGame.fromJson(data);
     }).toList();
+    if (games.any(
+      (g) =>
+          g.firstCompletionDay != null &&
+          g.firstFullCompletionDay != null &&
+          g.firstFullCompletionDay!.isBefore(g.firstCompletionDay!),
+    )) {
+      throw const FormatException('Invalid completion date order');
+    }
     if (games.map((g) => g.appId).toSet().length != games.length) {
       throw const FormatException('Duplicate IDs');
     }
@@ -130,7 +142,7 @@ class LocalStore {
     );
   }
 
-  Future<({List<int> bytes, bool legacy})?> _readForSave(File source) async {
+  Future<({List<int> bytes, int version})?> _readForSave(File source) async {
     final List<int> bytes;
     try {
       bytes = await source.readAsBytes();
@@ -140,7 +152,7 @@ class LocalStore {
     try {
       final document = _decode(bytes);
       _snapshot(document);
-      return (bytes: bytes, legacy: document['version'] == 1);
+      return (bytes: bytes, version: document['version'] as int);
     } on StorageFailure {
       rethrow;
     } catch (_) {
@@ -171,12 +183,48 @@ class LocalStore {
     }
   }
 
+  static bool _sameBytes(List<int> actual, List<int> expected) =>
+      actual.length == expected.length &&
+      !Iterable<int>.generate(
+        actual.length,
+      ).any((i) => actual[i] != expected[i]);
+
+  static Future<void> _verifyBytes(File copy, List<int> expected) async {
+    if (!_sameBytes(await copy.readAsBytes(), expected)) {
+      throw const StorageFailure(
+        'The pre-migration recovery copy could not be verified. Existing files were preserved.',
+      );
+    }
+  }
+
+  Future<void> _preservePreMigration(List<int> bytes) async {
+    var target = preCompletionBackup;
+    if (await target.exists()) {
+      if (_sameBytes(await target.readAsBytes(), bytes)) return;
+      // Preserve a previous failed attempt's recovery copy as well as the
+      // actual source of this retry.
+      target = File(
+        '${target.path}.${DateTime.now().toUtc().microsecondsSinceEpoch}-$pid',
+      );
+      if (await target.exists()) {
+        throw const StorageFailure(
+          'The pre-migration recovery path is already in use.',
+        );
+      }
+    }
+    final copy = File('${target.path}.pending');
+    await copy.writeAsBytes(bytes, flush: true);
+    await _verifyBytes(copy, bytes);
+    await _replace(copy, target.path);
+    await _verifyBytes(target, bytes);
+  }
+
   Future<void> save(
     List<VaultGame> games,
     VaultSettings settings, {
     List<Map<String, dynamic>> sessions = const [],
   }) {
-    final encoded = jsonEncode({
+    final document = {
       'version': _currentVersion,
       'sessions': sessions,
       'games': games.map((g) {
@@ -196,20 +244,33 @@ class LocalStore {
         return data;
       }).toList(),
       'settings': settings.toJson(),
-    });
+    };
+    final hasCompletionDates = games.any(
+      (g) => g.firstCompletionDay != null || g.firstFullCompletionDay != null,
+    );
     final result = _tail.then((_) async {
       try {
         await directory.create(recursive: true);
         final previous = await _readForSave(file);
-        if (previous == null) {
-          // Direct save callers must also respect a newer recovery snapshot.
-          await _readForSave(backup);
+        final recovery = await _readForSave(backup);
+        final source = previous ?? recovery;
+        final nextVersion =
+            hasCompletionDates ||
+                source?.version == _currentVersion ||
+                recovery?.version == _currentVersion
+            ? _currentVersion
+            : 2;
+        document['version'] = nextVersion;
+        if (nextVersion == _currentVersion &&
+            source != null &&
+            source.version < _currentVersion) {
+          await _preservePreMigration(source.bytes);
         }
         final staging = File('${file.path}.pending');
-        await staging.writeAsString(encoded, flush: true);
+        await staging.writeAsString(jsonEncode(document), flush: true);
         if (previous != null) {
           final legacyBackup = File('${file.path}.v1-backup');
-          if (previous.legacy && !await legacyBackup.exists()) {
+          if (previous.version == 1 && !await legacyBackup.exists()) {
             final legacyStage = File('${legacyBackup.path}.pending');
             await legacyStage.writeAsBytes(previous.bytes, flush: true);
             await _replace(legacyStage, legacyBackup.path);

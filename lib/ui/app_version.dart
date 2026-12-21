@@ -5,8 +5,8 @@ class AppVersionLabel extends StatelessWidget {
   const AppVersionLabel({super.key});
   // Settings shows the public version; native/package metadata retains +build.
   static String publicVersion(String version) => version.split('+').first;
-  static final Future<String?> _version = _read();
-  static Future<String?> _read() async {
+  static final Future<String?> _version = readInstalledVersion();
+  static Future<String?> readInstalledVersion() async {
     try {
       return await const MethodChannel(
         'gamevault/windows',

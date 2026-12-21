@@ -198,7 +198,7 @@ void main() {
       await store.save([], const VaultSettings(accent: 1));
       await store.save([], const VaultSettings(accent: 2));
       final backup = await store.backup.readAsBytes();
-      const newer = '{"version":3,"futureData":["preserve"]}';
+      const newer = '{"version":4,"futureData":["preserve"]}';
       await store.file.writeAsString(newer);
       final failure = throwsA(
         isA<StorageFailure>().having(
@@ -214,7 +214,7 @@ void main() {
       expect(await File('${store.file.path}.pending').exists(), isFalse);
     });
     test('newer recovery snapshot also blocks loading and saving', () async {
-      const newer = '{"version":3,"futureData":["preserve"]}';
+      const newer = '{"version":4,"futureData":["preserve"]}';
       await store.backup.writeAsString(newer);
       await store.file.writeAsString('damaged');
       await expectLater(store.load(), throwsA(isA<StorageFailure>()));
