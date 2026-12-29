@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamevault/main.dart';
 import 'package:gamevault/models/game.dart';
+import 'package:gamevault/models/completion.dart';
 import 'package:gamevault/services/local_store.dart';
 import 'package:gamevault/services/session_tracker.dart';
 import 'package:gamevault/services/steam_scanner.dart';
@@ -121,6 +122,8 @@ class _RetryStore extends LocalStore {
     List<VaultGame> games,
     VaultSettings settings, {
     List<Map<String, dynamic>> sessions = const [],
+    CompletionLibrary? completion,
+    CompletionLibrary? scores,
   }) async {
     if (fail) throw const StorageFailure('Fixture disk is full');
     savedSessions = sessions;

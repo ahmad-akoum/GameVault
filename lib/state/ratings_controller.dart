@@ -128,7 +128,8 @@ class RatingsController extends ChangeNotifier {
       }
       final json =
           jsonDecode(await _file.readAsString()) as Map<String, dynamic>;
-      if (json['version'] != 1) {
+      final version = json['version'];
+      if (version != 1 && version != 2) {
         throw const FormatException('Unknown cache version');
       }
       final entries = json['games'] as Map<String, dynamic>;
@@ -138,7 +139,10 @@ class RatingsController extends ChangeNotifier {
         final slots = entry.value as Map<String, dynamic>;
         loaded[id] = {
           for (final kind in RatingKind.values)
-            if (slots[kind.name] case final Map<String, dynamic> data)
+            if (slots[kind.name] case final Map<String, dynamic> data
+                when version == 2 ||
+                    kind != RatingKind.pcCritic ||
+                    data['rating'] != null)
               kind: RatingSlot.fromJson(data, kind),
         };
       }
@@ -154,7 +158,7 @@ class RatingsController extends ChangeNotifier {
     if (!_cacheWritable) return;
     try {
       final json = jsonEncode({
-        'version': 1,
+        'version': 2,
         'games': _data.map(
           (id, values) => MapEntry('$id', {
             for (final entry in values.entries)

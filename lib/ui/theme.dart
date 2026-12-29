@@ -42,10 +42,10 @@ ThemeData vaultTheme(
     brightness: brightness,
   );
   final bg = background == null
-      ? (dark ? const Color(0xff101520) : const Color(0xfff5f5f2))
+      ? (dark ? const Color(0xff0b111b) : const Color(0xffedf2f6))
       : appearanceSurface(background, brightness);
   final panel = surface == null
-      ? (dark ? const Color(0xff182130) : const Color(0xffeaece8))
+      ? (dark ? const Color(0xff131d2b) : const Color(0xfffafcfe))
       : appearanceSurface(surface, brightness);
   var primary = dark && Color(accent).computeLuminance() >= 0.2
       ? Color(accent)
@@ -62,20 +62,31 @@ ThemeData vaultTheme(
   ) {
     primary = Color.lerp(primary, dark ? Colors.white : Colors.black, .15)!;
   }
-  final ink = dark ? Colors.white : const Color(0xff17191d);
+  final ink = dark ? const Color(0xfff4f7fc) : const Color(0xff132031);
+  final highest = Color.lerp(panel, ink, .04)!;
+  var muted = Color.lerp(ink, panel, .29)!;
+  while ([bg, panel, highest].any((color) => contrast(muted, color) < 4.5) &&
+      muted != ink) {
+    muted = Color.lerp(muted, ink, .2)!;
+    if (contrast(muted, ink) < 1.01) muted = ink;
+  }
   final scheme = seeded.copyWith(
     surface: bg,
     onSurface: ink,
-    onSurfaceVariant: Color.lerp(ink, panel, .20),
+    onSurfaceVariant: muted,
     surfaceContainer: panel,
-    surfaceContainerLow: panel,
-    surfaceContainerHigh: panel,
-    surfaceContainerHighest: Color.lerp(panel, ink, .04),
+    surfaceContainerLow: Color.lerp(
+      bg,
+      dark ? Colors.black : Colors.white,
+      dark ? .18 : .70,
+    ),
+    surfaceContainerHigh: Color.lerp(panel, ink, .035),
+    surfaceContainerHighest: highest,
     primary: primary,
     onPrimary: primary.computeLuminance() > 0.179
-        ? const Color(0xff101520)
+        ? const Color(0xff0b111b)
         : Colors.white,
-    outlineVariant: Color.lerp(panel, ink, .22),
+    outlineVariant: Color.lerp(panel, ink, dark ? .115 : .18),
   );
   final radius = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(10),
@@ -89,9 +100,9 @@ ThemeData vaultTheme(
     visualDensity: VisualDensity.compact,
     textTheme: TextTheme(
       headlineLarge: TextStyle(
-        fontSize: 32,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.8,
+        fontSize: 34,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -1.25,
         color: scheme.onSurface,
       ),
       headlineMedium: TextStyle(
@@ -103,6 +114,7 @@ ThemeData vaultTheme(
       titleLarge: TextStyle(
         fontSize: 20,
         fontWeight: FontWeight.w600,
+        letterSpacing: -.45,
         color: scheme.onSurface,
       ),
       titleMedium: TextStyle(
@@ -156,7 +168,41 @@ ThemeData vaultTheme(
     ),
     dialogTheme: DialogThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      backgroundColor: scheme.surface,
+      backgroundColor: panel,
+      surfaceTintColor: Colors.transparent,
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: panel,
+      shape: radius.copyWith(side: BorderSide(color: scheme.outlineVariant)),
+      elevation: 9,
+      surfaceTintColor: Colors.transparent,
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: scheme.inverseSurface,
+      shape: radius,
+      behavior: SnackBarBehavior.floating,
+      contentTextStyle: TextStyle(
+        color: scheme.onInverseSurface,
+        fontWeight: FontWeight.w500,
+      ),
+    ),
+    expansionTileTheme: ExpansionTileThemeData(
+      collapsedIconColor: scheme.onSurfaceVariant,
+      iconColor: primary,
+      shape: radius,
+      collapsedShape: radius,
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: panel,
+      selectedColor: Color.alphaBlend(primary.withValues(alpha: .15), panel),
+      side: BorderSide(color: scheme.outlineVariant),
+      shape: radius,
+      checkmarkColor: primary,
+    ),
+    cardTheme: CardThemeData(
+      elevation: 0,
+      color: panel,
+      shape: radius.copyWith(side: BorderSide(color: scheme.outlineVariant)),
     ),
     tooltipTheme: const TooltipThemeData(
       waitDuration: Duration(milliseconds: 450),

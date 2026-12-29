@@ -78,50 +78,59 @@ class SteamUpdatePanel extends StatelessWidget {
   final VoidCallback? onRefresh;
   final bool showOpen;
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        evidence.pending
-            ? 'Update Available'
-            : !evidence.lastKnown && evidence.matchesRecordedTarget
-            ? 'Up to Date'
-            : 'Unknown',
-        style: TextStyle(
-          fontWeight: FontWeight.w600,
-          color: evidence.pending && !evidence.lastKnown
-              ? (Theme.of(context).brightness == Brightness.dark
-                    ? const Color(0xffffb74d)
-                    : const Color(0xff8a4700))
-              : null,
-        ),
-      ),
-      const SizedBox(height: 6),
-      if (evidence.recordedAt != null)
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surface,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         Text(
-          '${evidence.source} • ${evidence.recordedAt!.toLocal()}',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      if (evidence.lastKnown)
-        const Text(
-          'Steam is closed or its current session could not be verified. No live update badge is shown.',
-        ),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          if (showOpen)
-            OutlinedButton.icon(
-              onPressed: onOpen,
-              icon: const Icon(Icons.open_in_new),
-              label: const Text('Open in Steam'),
-            ),
-          TextButton(
-            onPressed: onRefresh,
-            child: const Text('Refresh update status'),
+          evidence.pending
+              ? 'Update Available'
+              : !evidence.lastKnown && evidence.matchesRecordedTarget
+              ? 'Up to Date'
+              : 'Unknown',
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: evidence.pending && !evidence.lastKnown
+                ? (Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xffffb74d)
+                      : const Color(0xff8a4700))
+                : null,
           ),
-        ],
-      ),
-    ],
+        ),
+        const SizedBox(height: 6),
+        if (evidence.recordedAt != null)
+          Text(
+            '${evidence.source} • ${evidence.recordedAt!.toLocal()}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        if (evidence.lastKnown)
+          const Text(
+            'Steam is closed or its current session could not be verified. No live update badge is shown.',
+          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (showOpen)
+              OutlinedButton.icon(
+                onPressed: onOpen,
+                icon: const Icon(Icons.open_in_new),
+                label: const Text('Open in Steam'),
+              ),
+            TextButton(
+              onPressed: onRefresh,
+              child: const Text('Refresh update status'),
+            ),
+          ],
+        ),
+      ],
+    ),
   );
 }

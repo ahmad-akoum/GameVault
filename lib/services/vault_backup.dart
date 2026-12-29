@@ -252,6 +252,11 @@ class VaultBackup {
     final validated = store.validateDocument(original);
     final document = <String, dynamic>{
       'version': input['version'],
+      if (validated.completion.saved.isNotEmpty ||
+          validated.completion.links.isNotEmpty ||
+          (input['version'] as int) >= 4)
+        'completion': validated.completion.toJson(),
+      if (input['version'] == 5) 'gameScores': validated.scores.toJson(),
       'games': validated.games.map((game) => game.toJson()).toList(),
       'sessions': validated.sessions
           .map(

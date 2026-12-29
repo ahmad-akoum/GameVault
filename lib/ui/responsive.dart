@@ -61,3 +61,41 @@ class ResponsivePage extends StatelessWidget {
     },
   );
 }
+
+/// Pair related panels on desktop, retaining a single scroll owner when snapped.
+class DesktopPair extends StatelessWidget {
+  const DesktopPair({
+    super.key,
+    required this.left,
+    required this.right,
+    this.ratio = 16,
+    this.breakpoint = 1090,
+    this.gap = 22,
+  });
+  final Widget left, right;
+  final int ratio;
+  final double breakpoint, gap;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      if (box.maxWidth < breakpoint) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            left,
+            SizedBox(height: gap),
+            right,
+          ],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(flex: ratio, child: left),
+          SizedBox(width: gap),
+          Expanded(flex: 10, child: right),
+        ],
+      );
+    },
+  );
+}

@@ -12,9 +12,11 @@ class GameRatings extends StatelessWidget {
     required this.game,
     required this.controller,
     this.openSource = _openWeb,
+    this.expanded = false,
   });
   final VaultGame game;
   final RatingsController? controller;
+  final bool expanded;
   final Future<void> Function(Uri) openSource;
   static Future<void> _openWeb(Uri source) =>
       WindowsGames.openWeb(source.toString());
@@ -43,7 +45,7 @@ class GameRatings extends StatelessWidget {
                 ),
             ];
             return ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
+              constraints: BoxConstraints(maxWidth: expanded ? 1440 : 480),
               child: !stack
                   ? IntrinsicHeight(
                       child: Row(
@@ -155,6 +157,7 @@ class _RatingCard extends StatelessWidget {
     final attribution = switch (value?.provider) {
       RatingProvider.isThereAnyDeal => 'via IsThereAnyDeal',
       RatingProvider.rawg => 'via RAWG',
+      RatingProvider.steamStore => 'via Steam Store',
       _ => null,
     };
     return Material(

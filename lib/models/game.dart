@@ -64,11 +64,19 @@ class HltbEntry {
     this.complete = 0,
     this.year,
     this.steamId,
+    this.mainSubmissions,
+    this.extrasSubmissions,
+    this.completeSubmissions,
+    this.catalogType,
+    this.reportedZeroAverages = const {},
   });
   final int id;
   final String title;
   final double main, extras, complete;
   final int? year, steamId;
+  final int? mainSubmissions, extrasSubmissions, completeSubmissions;
+  final String? catalogType;
+  final Set<String> reportedZeroAverages;
   String get url => 'https://howlongtobeat.com/game/$id';
   factory HltbEntry.fromJson(Map<String, dynamic> j) => HltbEntry(
     id: j['id'] as int,
@@ -78,6 +86,13 @@ class HltbEntry {
     complete: (j['complete'] as num? ?? 0).toDouble(),
     year: j['year'] as int?,
     steamId: j['steamId'] as int?,
+    mainSubmissions: j['mainSubmissions'] as int?,
+    extrasSubmissions: j['extrasSubmissions'] as int?,
+    completeSubmissions: j['completeSubmissions'] as int?,
+    catalogType: j['catalogType'] as String?,
+    reportedZeroAverages: Set.unmodifiable(
+      (j['reportedZeroAverages'] as List? ?? const []).whereType<String>(),
+    ),
   );
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -87,6 +102,12 @@ class HltbEntry {
     'complete': complete,
     'year': year,
     'steamId': steamId,
+    if (mainSubmissions != null) 'mainSubmissions': mainSubmissions,
+    if (extrasSubmissions != null) 'extrasSubmissions': extrasSubmissions,
+    if (completeSubmissions != null) 'completeSubmissions': completeSubmissions,
+    if (catalogType != null) 'catalogType': catalogType,
+    if (reportedZeroAverages.isNotEmpty)
+      'reportedZeroAverages': reportedZeroAverages.toList(),
   };
 }
 
@@ -448,7 +469,7 @@ int? _color(dynamic value) => value is int && value >= 0 && value <= 0xffffffff
 class VaultSettings {
   const VaultSettings({
     this.theme = AppearanceMode.dark,
-    this.accent = 0xffb8d96e,
+    this.accent = 0xff68edc0,
     this.background,
     this.surface,
     this.profileSize = ProfileSize.comfortable,

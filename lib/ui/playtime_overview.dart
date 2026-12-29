@@ -141,8 +141,11 @@ class PlaytimeOverview extends StatelessWidget {
     );
     return Container(
       key: const ValueKey('playtimeOverview'),
-      padding: const EdgeInsets.all(18),
+      padding: EdgeInsets.all(
+        MediaQuery.sizeOf(context).width >= 1600 ? 24 : 16,
+      ),
       decoration: BoxDecoration(
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
         color: Theme.of(context).colorScheme.surfaceContainer,
         borderRadius: BorderRadius.circular(14),
       ),
@@ -181,7 +184,10 @@ class PlaytimeOverview extends StatelessWidget {
                       : provisional != null
                       ? 'Provisional '
                       : ''}${overviewDuration(combined ?? active)}',
-            style: Theme.of(context).textTheme.headlineMedium,
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+              color: Theme.of(context).colorScheme.primary,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           const SizedBox(height: 12),
           if (steamEnabled)

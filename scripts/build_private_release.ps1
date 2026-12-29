@@ -3,15 +3,33 @@ param(
     [string]$BuildDirectory = 'build',
     [string]$SymbolDirectory = '',
     [switch]$Candidate,
-    [switch]$Personal
+    [switch]$Personal,
+    [switch]$CompletionPreview,
+    [switch]$ScoresPreview,
+    [switch]$StandaloneHltb
 )
 $ErrorActionPreference = 'Stop'
 [string[]]$defineArgs = if ($Candidate) { @('--dart-define=GAMEVAULT_CANDIDATE=true') } else { @() }
 [string[]]$assembleDefines = if ($Candidate) { @('-dDartDefines=' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('GAMEVAULT_CANDIDATE=true'))) } else { @() }
+if ($CompletionPreview) {
+    if (-not $Candidate) { throw 'The completion preview requires an isolated candidate.' }
+    $defineArgs = @('--dart-define=GAMEVAULT_COMPLETION_PREVIEW=true')
+    $assembleDefines = @('-dDartDefines=' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('GAMEVAULT_COMPLETION_PREVIEW=true')))
+}
+if ($ScoresPreview) {
+    if (-not $Candidate -or $CompletionPreview) { throw 'Select only the isolated scores preview mode.' }
+    $defineArgs = @('--dart-define=GAMEVAULT_SCORES_PREVIEW=true')
+    $assembleDefines = @('-dDartDefines=' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('GAMEVAULT_SCORES_PREVIEW=true')))
+}
 if ($Personal) {
     if ($Candidate) { throw 'Select only one build mode' }
     $defineArgs = @('--dart-define=GAMEVAULT_PERSONAL=true')
     $assembleDefines = @('-dDartDefines=' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('GAMEVAULT_PERSONAL=true')))
+}
+if ($StandaloneHltb) {
+    if (-not $ScoresPreview) { throw 'Standalone HowLongToBeat requires the isolated personal candidate.' }
+    $defineArgs = @('--dart-define=GAMEVAULT_HLTB_STANDALONE=true')
+    $assembleDefines = @('-dDartDefines=' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('GAMEVAULT_HLTB_STANDALONE=true')))
 }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected semantic version' }
 $projectRoot = Split-Path -Parent $PSScriptRoot

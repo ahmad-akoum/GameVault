@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.0
+
+- Introduced Horizon × Relay with horizontal navigation, a redesigned Home page, and responsive game profiles.
+- Reduced repeated library and statistics rendering work and separated the Windows UI and platform message loops.
+- Improved Epic installation verification when per-game manifests are missing.
+- Public profile completion times show saved estimates. Live HowLongToBeat lookup is unavailable pending authorization.
+
 ## 2.7.0
 
 ### Added
@@ -59,7 +66,7 @@
 ### Fixed
 - Library and Collections recheck installation badges when opened or when GameVault regains focus.
 
-## 2.5.1
+## 2.5.1 candidate (unreleased)
 
 ### Added
 - Steam-native uninstall and reinstall actions for verified Steam profiles.

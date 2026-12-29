@@ -1,12 +1,13 @@
-# License and third-party services
+# Licensing and third-party services
 
-No open-source license is granted for original GameVault code. The owner has approved public source visibility for viewing and testing; all rights to GameVault code remain reserved, and public visibility does not grant general reuse or redistribution rights. Dependency permissions do not license game artwork or provider data.
+No open-source license is granted for original GameVault code. Public source visibility does not grant general reuse or redistribution rights. Dependencies retain their own licenses.
 
-Dependencies retain their licenses; THIRD_PARTY_NOTICES.txt contains notices from the installed locked dependency set and Flutter. Flutter-generated NOTICES.Z is included in each runtime package for bundled assets. No third-party artwork or personal cached game images are included in release archives. The native DualSense activity parser is an original implementation from protocol facts; no Linux GPL driver code was copied. Protocol references are recorded in the validation document. Microsoft APIs are used through the installed Windows SDK; no input-driver or controller-emulation software is redistributed.
+The Windows ZIP includes `THIRD_PARTY_NOTICES.txt` and Flutter's generated asset notices. The package ships no provider credentials, provider data, personal vault or game artwork. Screenshots use an isolated demonstration vault with fictional entries and neutral artwork placeholders.
 
-Steam metadata/artwork and HowLongToBeat remain external services. Their trademarks and content belong to their owners; this app is unaffiliated. Public caching/redistribution rights should not be inferred merely because website endpoints respond.
+Steam installation discovery and Steam lifetime cache reads happen locally. The app can request Steam storefront metadata and artwork and ask installed launchers to perform actions. Steam's local formats and store endpoints can change. Their availability does not establish redistribution rights for third-party data or artwork. GameVault is unaffiliated with Valve and Epic.
 
-Live HLTB website search, refresh and script inspection are disabled in V2.2.0 pending an authorized integration. Saved estimates and saved match candidates remain local and visible. This change does not claim to resolve every licensing question about HLTB data. No HLTB data or personal vault is bundled in the release.
+## HowLongToBeat and ratings
 
-Public V2.7.0 disables ITAD, RAWG and IGDB ratings retrieval. Distributables
-contain no provider credentials or cached rating data.
+Game profiles can show estimates already saved in a user's vault. The public runtime makes no live HowLongToBeat lookups. The website's owner terms restrict automated retrieval absent express permission. This release preparation found no documented authorization for GameVault's website adapter. The project should review applicable provider permissions before enabling it in a public build. See [Ziff Davis Terms of Use](https://www.ziffdavis.com/terms-of-use).
+
+The public runtime does not load ITAD, RAWG or IGDB credentials or start personal ratings requests. The standalone HowLongToBeat and Game Scores destinations require a separate build configuration. No provider data or API keys are supplied to a new user.

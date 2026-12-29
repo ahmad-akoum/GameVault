@@ -2,16 +2,30 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
+import '../models/completion.dart';
 import '../models/game.dart';
+import 'hltb_statistics.dart';
 
 abstract class HltbProvider {
   Future<List<HltbEntry>> search(String title);
 }
 
+/// Public builds retain saved estimates without using the website endpoint.
+class SavedProfileHltb implements HltbProvider {
+  const SavedProfileHltb();
+
+  @override
+  Future<List<HltbEntry>> search(String title) async => throw const HltbFailure(
+    'Live HowLongToBeat lookup is unavailable in the public build.',
+    HltbState.unavailable,
+  );
+}
+
 class HltbFailure implements Exception {
-  const HltbFailure(this.message, this.state);
+  const HltbFailure(this.message, this.state, {this.statusCode});
   final String message;
   final HltbState state;
+  final int? statusCode;
 }
 
 /// Restored pre-V2.2 request/response adapter. Public initialization supplies
@@ -22,6 +36,10 @@ class WebsiteHltbProvider implements HltbProvider {
   final http.Client client;
   static const _endpoint = '/api/search/site';
   DateTime? _lastRequest, _blockedUntil;
+  Future<void> _requestTail = Future.value();
+  final _details =
+      <int, (DateTime, Map<CompletionCategory, CompletionStats>)>{};
+  DateTime? _detailsPausedUntil;
   static const _base = 'https://howlongtobeat.com';
   static const _headers = {
     'User-Agent': 'GameVault/2.3 (Windows desktop; completion-time lookup)',
@@ -35,12 +53,14 @@ class WebsiteHltbProvider implements HltbProvider {
       throw const HltbFailure(
         'HowLongToBeat is limiting requests. Try again in a few minutes.',
         HltbState.unavailable,
+        statusCode: 429,
       );
     }
     if (response.statusCode == 401 || response.statusCode == 403) {
       throw HltbFailure(
         'HowLongToBeat rejected this request (HTTP ${response.statusCode}). Saved estimates and matches are unchanged. No access restriction was bypassed.',
         HltbState.unavailable,
+        statusCode: response.statusCode,
       );
     }
     if (response.statusCode != 200) {
@@ -64,26 +84,94 @@ class WebsiteHltbProvider implements HltbProvider {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
-  @override
-  Future<List<HltbEntry>> search(String title) async {
-    if (title.trim().isEmpty) {
-      return [];
-    }
+  Future<T> _enqueue<T>(Future<T> Function() work) {
+    final request = _requestTail.then((_) => work());
+    _requestTail = request.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return request;
+  }
+
+  Future<bool> _reserveRequest(bool Function()? canceled) async {
+    if (canceled?.call() ?? false) return false;
     if (_blockedUntil != null && DateTime.now().isBefore(_blockedUntil!)) {
       throw const HltbFailure(
         'HowLongToBeat is limiting requests. Try again in a few minutes.',
         HltbState.unavailable,
+        statusCode: 429,
       );
     }
+    final since = _lastRequest == null
+        ? 1000
+        : DateTime.now().difference(_lastRequest!).inMilliseconds;
+    if (since < 800) {
+      await Future<void>.delayed(Duration(milliseconds: 800 - since));
+    }
+    if (canceled?.call() ?? false) return false;
+    _lastRequest = DateTime.now();
+    return true;
+  }
+
+  /// Only the currently selected standalone result requests its game page.
+  /// Check inside the shared queue so concurrent selections reuse one response.
+  Future<Map<CompletionCategory, CompletionStats>> statistics(
+    int id, {
+    required bool Function() canceled,
+  }) => _enqueue(() async {
+    if (id <= 0 || canceled()) return const {};
+    final cached = _details[id];
+    if (cached != null && DateTime.now().isBefore(cached.$1)) return cached.$2;
+    if (_detailsPausedUntil?.isAfter(DateTime.now()) == true) return const {};
+    Map<CompletionCategory, CompletionStats> stats = const {};
     try {
-      final since = _lastRequest == null
-          ? 1000
-          : DateTime.now().difference(_lastRequest!).inMilliseconds;
-      if (since < 800) {
-        await Future<void>.delayed(Duration(milliseconds: 800 - since));
+      if (!await _reserveRequest(canceled)) return const {};
+      final request =
+          http.Request('GET', Uri.https('howlongtobeat.com', '/game/$id'))
+            ..followRedirects = false
+            ..headers.addAll({
+              'User-Agent': _headers['User-Agent']!,
+              'Accept': 'text/html',
+            });
+      final response = await client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 12));
+      _check(response);
+      if (response.bodyBytes.length <= 2 * 1024 * 1024) {
+        final html = utf8.decode(response.bodyBytes);
+        if (html.contains('<title>Client Challenge</title>')) {
+          _detailsPausedUntil = DateTime.now().add(const Duration(minutes: 2));
+        } else {
+          stats = parseHltbStatistics(html, id);
+        }
       }
-      _lastRequest = DateTime.now();
+    } on HltbFailure catch (failure) {
+      if (failure.statusCode == 401 || failure.statusCode == 403) {
+        _detailsPausedUntil = DateTime.now().add(const Duration(minutes: 2));
+      }
+    } on Exception {
+      // Detail lookup is optional. Keep existing times on network/format errors.
+    }
+    final ttl = Duration(minutes: stats.isEmpty ? 2 : 10);
+    _details.remove(id);
+    _details[id] = (DateTime.now().add(ttl), stats);
+    if (_details.length > 80) _details.remove(_details.keys.first);
+    return stats;
+  });
+
+  @override
+  Future<List<HltbEntry>> search(String title, {bool Function()? canceled}) =>
+      _enqueue(() => _search(title, canceled));
+
+  Future<List<HltbEntry>> _search(
+    String title,
+    bool Function()? canceled,
+  ) async {
+    try {
+      if (title.trim().isEmpty || !await _reserveRequest(canceled)) return [];
       final auth = await _initialize();
+      if (canceled?.call() ?? false) return [];
       final token = auth['token'];
       final key = auth.entries
           .where((e) => e.key.toLowerCase().contains('key'))
@@ -157,6 +245,15 @@ class WebsiteHltbProvider implements HltbProvider {
           return value / 3600;
         }
 
+        int? submissions(String key) {
+          final number = int.tryParse(row[key]?.toString() ?? '');
+          return number != null && number >= 0 ? number : null;
+        }
+
+        bool genuineZero(String key) =>
+            num.tryParse(row[key]?.toString() ?? '') == 0 &&
+            (submissions('${key}_count') ?? 0) > 0;
+
         final id = int.tryParse(row['game_id']?.toString() ?? '');
         if (id == null ||
             id <= 0 ||
@@ -172,6 +269,17 @@ class WebsiteHltbProvider implements HltbProvider {
           complete: hours('comp_100'),
           year: int.tryParse(row['release_world']?.toString() ?? ''),
           steamId: int.tryParse(row['profile_steam']?.toString() ?? ''),
+          mainSubmissions: submissions('comp_main_count'),
+          extrasSubmissions: submissions('comp_plus_count'),
+          completeSubmissions: submissions('comp_100_count'),
+          catalogType: row['game_type'] is String
+              ? row['game_type'] as String
+              : null,
+          reportedZeroAverages: {
+            if (genuineZero('comp_main')) 'main',
+            if (genuineZero('comp_plus')) 'extras',
+            if (genuineZero('comp_100')) 'complete',
+          },
         );
       }).toList();
     } on HltbFailure {

@@ -95,7 +95,7 @@ class AppearanceControls extends StatelessWidget {
               ),
             TextButton(
               onPressed: () => controller.setSettings(
-                s.copy(resetColors: true, accent: 0xffb8d96e),
+                s.copy(resetColors: true, accent: 0xff68edc0),
               ),
               child: const Text('Reset colors'),
             ),
@@ -108,16 +108,6 @@ class AppearanceControls extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         const _Preview(),
-        const SizedBox(height: 24),
-        Text(
-          'Game profile size',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 10),
-        ProfileSizeControl(
-          value: s.profileSize,
-          onChanged: (v) => controller.setSettings(s.copy(profileSize: v)),
-        ),
       ],
     );
   }
@@ -147,33 +137,6 @@ class AppearanceControls extends StatelessWidget {
           ),
     );
   }
-}
-
-class ProfileSizeControl extends StatelessWidget {
-  const ProfileSizeControl({
-    super.key,
-    required this.value,
-    required this.onChanged,
-  });
-  final ProfileSize value;
-  final ValueChanged<ProfileSize> onChanged;
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      for (final size in ProfileSize.values)
-        ChoiceChip(
-          label: Text(switch (size) {
-            ProfileSize.compact => 'Compact',
-            ProfileSize.comfortable => 'Comfortable',
-            ProfileSize.expanded => 'Expanded',
-          }),
-          selected: size == value,
-          onSelected: (_) => onChanged(size),
-        ),
-    ],
-  );
 }
 
 class _Preview extends StatelessWidget {

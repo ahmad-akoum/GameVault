@@ -310,7 +310,10 @@ void main() {
           ),
         );
         await tester.scrollUntilVisible(
-          find.byTooltip(active ? '1m 1s' : '24h'),
+          find.descendant(
+            of: find.byKey(const ValueKey('playtimeTrend')),
+            matching: find.byTooltip(active ? '1m 1s' : '24h'),
+          ),
           200,
           scrollable: find.byType(Scrollable).first,
         );

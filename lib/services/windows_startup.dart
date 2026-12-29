@@ -16,6 +16,8 @@ class WindowsStartup {
            (Platform.isWindows &&
                kReleaseMode &&
                !const bool.fromEnvironment('GAMEVAULT_CANDIDATE') &&
+               !const bool.fromEnvironment('GAMEVAULT_COMPLETION_PREVIEW') &&
+               !const bool.fromEnvironment('GAMEVAULT_SCORES_PREVIEW') &&
                !(Platform.environment['GAMEVAULT_DATA_DIR']?.isNotEmpty ??
                    false) &&
                !Platform.resolvedExecutable.toLowerCase().contains(

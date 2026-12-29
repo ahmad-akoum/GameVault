@@ -2,7 +2,7 @@ import 'game.dart';
 
 enum RatingKind { pcCritic, community }
 
-enum RatingProvider { isThereAnyDeal, rawg, igdb }
+enum RatingProvider { isThereAnyDeal, rawg, igdb, steamStore }
 
 class RatingTarget {
   const RatingTarget(this.steamId, this.title);

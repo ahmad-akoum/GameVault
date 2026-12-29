@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 import '../models/game.dart';
+import '../models/completion.dart';
 import '../models/play_session.dart';
 
 class StorageFailure implements Exception {
@@ -15,11 +16,14 @@ class VaultSnapshot {
     this.settings, {
     this.recovered = false,
     this.sessions = const [],
+    this.completion = const CompletionLibrary(),
+    this.scores = const CompletionLibrary(),
   });
   final List<VaultGame> games;
   final VaultSettings settings;
   final bool recovered;
   final List<dynamic> sessions;
+  final CompletionLibrary completion, scores;
 }
 
 /// Small, versioned local document. Serialized writes, flushed staging file,
@@ -27,7 +31,7 @@ class VaultSnapshot {
 class LocalStore {
   LocalStore(this.directory, {Future<File> Function(File, String)? replace})
     : _replace = replace ?? ((staged, path) => staged.rename(path));
-  static const _currentVersion = 3;
+  static const _currentVersion = 5;
   final Directory directory;
   final Future<File> Function(File, String) _replace;
   Future<void> _tail = Future.value();
@@ -95,7 +99,11 @@ class LocalStore {
         'This vault was saved by a newer version of GameVault. Open it with that version or later. Your files were preserved.',
       );
     }
-    if (version != 1 && version != 2 && version != _currentVersion) {
+    if (version != 1 &&
+        version != 2 &&
+        version != 3 &&
+        version != 4 &&
+        version != _currentVersion) {
       throw const FormatException('Unsupported storage version');
     }
     return j;
@@ -134,15 +142,37 @@ class LocalStore {
     if (sessions.map((s) => s['id']).toSet().length != sessions.length) {
       throw const FormatException('Duplicate sessions');
     }
+    final completion = (j['version'] as int) >= 4
+        ? CompletionLibrary.fromJson(j['completion'] as Map<String, dynamic>)
+        : const CompletionLibrary();
+    final scores = j['version'] == 5
+        ? CompletionLibrary.fromJson(j['gameScores'] as Map<String, dynamic>)
+        : const CompletionLibrary();
+    if ([
+      ...completion.links.keys,
+      ...scores.links.keys,
+    ].any((id) => !games.any((g) => g.appId == id))) {
+      throw const FormatException('Unknown game in completion links');
+    }
     return VaultSnapshot(
       games,
       VaultSettings.fromJson(Map<String, dynamic>.from(j['settings'])),
       recovered: recovered,
       sessions: sessions,
+      completion: completion,
+      scores: scores,
     );
   }
 
-  Future<({List<int> bytes, int version})?> _readForSave(File source) async {
+  Future<
+    ({
+      List<int> bytes,
+      int version,
+      CompletionLibrary completion,
+      CompletionLibrary scores,
+    })?
+  >
+  _readForSave(File source) async {
     final List<int> bytes;
     try {
       bytes = await source.readAsBytes();
@@ -151,8 +181,13 @@ class LocalStore {
     }
     try {
       final document = _decode(bytes);
-      _snapshot(document);
-      return (bytes: bytes, version: document['version'] as int);
+      final checked = _snapshot(document);
+      return (
+        bytes: bytes,
+        version: document['version'] as int,
+        completion: checked.completion,
+        scores: checked.scores,
+      );
     } on StorageFailure {
       rethrow;
     } catch (_) {
@@ -197,8 +232,10 @@ class LocalStore {
     }
   }
 
-  Future<void> _preservePreMigration(List<int> bytes) async {
-    var target = preCompletionBackup;
+  Future<void> _preservePreMigration(List<int> bytes, int version) async {
+    var target = version == 3
+        ? preCompletionBackup
+        : File('${file.path}.pre-v$version-backup');
     if (await target.exists()) {
       if (_sameBytes(await target.readAsBytes(), bytes)) return;
       // Preserve a previous failed attempt's recovery copy as well as the
@@ -223,6 +260,8 @@ class LocalStore {
     List<VaultGame> games,
     VaultSettings settings, {
     List<Map<String, dynamic>> sessions = const [],
+    CompletionLibrary? completion,
+    CompletionLibrary? scores,
   }) {
     final document = {
       'version': _currentVersion,
@@ -254,17 +293,40 @@ class LocalStore {
         final previous = await _readForSave(file);
         final recovery = await _readForSave(backup);
         final source = previous ?? recovery;
+        var retained =
+            completion ?? source?.completion ?? const CompletionLibrary();
+        var retainedScores =
+            scores ?? source?.scores ?? const CompletionLibrary();
+        final ids = games.map((game) => game.appId).toSet();
+        for (final id in retained.links.keys.toList()) {
+          if (!ids.contains(id)) retained = retained.withoutGame(id);
+        }
+        for (final id in retainedScores.links.keys.toList()) {
+          if (!ids.contains(id)) {
+            retainedScores = retainedScores.withoutGame(id);
+          }
+        }
         final nextVersion =
-            hasCompletionDates ||
-                source?.version == _currentVersion ||
-                recovery?.version == _currentVersion
-            ? _currentVersion
+            !retainedScores.isEmpty ||
+                source?.version == 5 ||
+                recovery?.version == 5
+            ? 5
+            : !retained.isEmpty ||
+                  source?.version == 4 ||
+                  recovery?.version == 4
+            ? 4
+            : hasCompletionDates ||
+                  source?.version == 3 ||
+                  recovery?.version == 3
+            ? 3
             : 2;
         document['version'] = nextVersion;
-        if (nextVersion == _currentVersion &&
+        if (nextVersion >= 4) document['completion'] = retained.toJson();
+        if (nextVersion == 5) document['gameScores'] = retainedScores.toJson();
+        if (nextVersion >= 3 &&
             source != null &&
-            source.version < _currentVersion) {
-          await _preservePreMigration(source.bytes);
+            source.version < nextVersion) {
+          await _preservePreMigration(source.bytes, nextVersion);
         }
         final staging = File('${file.path}.pending');
         await staging.writeAsString(jsonEncode(document), flush: true);

@@ -81,6 +81,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   flutter::DartProject project(L"data");
 
+  // Flutter 3.38 on Windows: the merged message loop delayed frame starts
+  // during scrolling. Keep engine-driven vsync and isolate UI scheduling.
+  // Recheck on SDK upgrades; see docs/features/horizon_relay.md.
+  project.set_ui_thread_policy(flutter::UIThreadPolicy::RunOnSeparateThread);
+
   project.set_dart_entrypoint_arguments(std::move(args));
 
   FlutterWindow window(project);

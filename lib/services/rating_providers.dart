@@ -1,8 +1,19 @@
 import 'dart:convert';
+import 'dart:io' show HttpDate, HttpException;
 
 import 'package:http/http.dart' as http;
 
 import '../models/game_rating.dart';
+import '../models/catalog_score.dart';
+import '../models/completion.dart';
+import 'completion_provider.dart';
+import 'catalog_rank.dart';
+import 'playstation_score_provider.dart';
+
+part 'scores_api.dart';
+part 'playstation_metascore.dart';
+part 'wikipedia_metascore.dart';
+part 'steam_metascore.dart';
 
 typedef FetchRating = Future<GameRating?> Function(RatingTarget);
 
@@ -14,14 +25,22 @@ class RatingFailure implements Exception {
 }
 
 class RatingProviders {
-  RatingProviders({this.itad, this.rawg, this.igdb, this.close});
-  final FetchRating? itad, rawg, igdb;
+  RatingProviders({
+    this.itad,
+    this.rawg,
+    this.igdb,
+    this.steamStore,
+    this.close,
+  });
+  final FetchRating? itad, rawg, igdb, steamStore;
   final void Function()? close;
-  bool get criticConfigured => itad != null || rawg != null;
+  bool get criticConfigured =>
+      itad != null || rawg != null || steamStore != null;
 
   Future<GameRating?> critic(
     RatingTarget target, {
     GameRating? previous,
+    bool fallback = true,
   }) async {
     RatingFailure? primaryError;
     if (itad != null) {
@@ -33,8 +52,16 @@ class RatingProviders {
         if (previous?.provider == RatingProvider.isThereAnyDeal) rethrow;
       }
     }
-    final fallback = await rawg?.call(target);
-    if (fallback != null) return fallback;
+    if (fallback) {
+      for (final provider in [rawg, steamStore].nonNulls) {
+        try {
+          final score = await provider(target);
+          if (score != null) return score;
+        } on RatingFailure catch (e) {
+          primaryError ??= e;
+        }
+      }
+    }
     if (primaryError != null) throw primaryError;
     return null;
   }
@@ -62,6 +89,7 @@ class RatingApi {
             credentials.containsKey('igdb-client-secret')
         ? _igdb
         : null,
+    steamStore: _steamStoreMetascore,
     close: client.close,
   );
 
@@ -69,6 +97,7 @@ class RatingApi {
     Uri uri, {
     Map<String, String>? headers,
     Object? body,
+    bool respectServiceBackoff = false,
   }) async {
     final now = DateTime.now();
     final blocked = _retryAfter[uri.host];
@@ -93,9 +122,12 @@ class RatingApi {
       if (response.statusCode != 200) {
         // Drain without logging the provider's response or credential-bearing URL.
         await response.stream.drain<void>().timeout(const Duration(seconds: 2));
-        if (response.statusCode == 429) {
-          final seconds =
-              int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
+        if (response.statusCode == 429 ||
+            respectServiceBackoff && response.statusCode == 503) {
+          final retryAfter = response.headers['retry-after'];
+          final seconds = respectServiceBackoff
+              ? _retryAfterSeconds(retryAfter)
+              : int.tryParse(retryAfter ?? '') ?? 60;
           _retryAfter[uri.host] = DateTime.now().add(
             Duration(seconds: seconds.clamp(1, 86400)),
           );
@@ -125,6 +157,17 @@ class RatingApi {
     }
   }
 
+  static int _retryAfterSeconds(String? header) {
+    if (header == null) return 60;
+    final seconds = int.tryParse(header);
+    if (seconds != null) return seconds;
+    try {
+      return HttpDate.parse(header).difference(DateTime.now()).inSeconds + 1;
+    } on HttpException {
+      return 60;
+    }
+  }
+
   Future<dynamic> _itadRequest(String path, Map<String, String> query) =>
       _request(
         Uri.https('api.isthereanydeal.com', path, query),
@@ -151,11 +194,16 @@ class RatingApi {
         details['appid'] == null &&
         details['slug'] == 'rocket-league';
     if (details['id'] != id ||
-        details['type'] != 'game' ||
+        !const {'game', 'dlc'}.contains(details['type']) ||
         (details['appid'] != target.steamId && !crossStore)) {
       return null;
     }
 
+    if (details['type'] == 'dlc' &&
+        !_sameTitle(details['title'], target.title) &&
+        !_sameTitle(details['slug'], target.title)) {
+      return null;
+    }
     final hits = (details['reviews'] as List)
         .whereType<Map>()
         .where((r) => r['source'] == 'Metascore')
@@ -223,9 +271,14 @@ class RatingApi {
       if (stores is! Map || stores['results'] is! List) {
         throw const RatingFailure(RatingIssue.badResponse);
       }
-      final linked = (stores['results'] as List).whereType<Map>().any(
-        (store) => _steamLink(store['url'], target.steamId),
-      );
+      final linked =
+          stores['next'] == null &&
+          PersonalScoresProvider._singleSteam(
+                (stores['results'] as List).whereType<Map>().map(
+                  (store) => store['url'],
+                ),
+              ) ==
+              target.steamId;
       if (linked) hits.addAll(scores);
     }
     return _unambiguous(hits);
@@ -273,7 +326,7 @@ class RatingApi {
     throw const RatingFailure(RatingIssue.credentials);
   }
 
-  Future<GameRating?> _igdb(RatingTarget target) async {
+  Future<GameRating?> _igdb(RatingTarget target, {String? catalogTitle}) async {
     // The Enhanced Steam ID is attached to the base game's IGDB external record.
     // Use the independently verified remaster record and validate its parent.
     final enhanced = target.steamId == 1449560;
@@ -293,11 +346,13 @@ class RatingApi {
     if (ids.length != 1) return null;
     final rows = await _igdbRequest(
       'games',
-      'fields id,slug,url,parent_game,platforms,rating,rating_count; where id=${ids.single}; limit 2;',
+      'fields id,name,slug,url,parent_game,platforms,rating,rating_count; where id=${ids.single}; limit 2;',
     );
     if (rows.length != 1 || rows.single is! Map) return null;
     final game = rows.single as Map;
     if (game['id'] != ids.single ||
+        (catalogTitle != null &&
+            !sameCatalogTitle(game['name'], catalogTitle)) ||
         game['platforms'] is! List ||
         !(game['platforms'] as List).contains(6) ||
         (enhanced &&

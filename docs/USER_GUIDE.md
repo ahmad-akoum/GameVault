@@ -1,25 +1,23 @@
-# User guide
+# GameVault user guide
 
-Scan Steam libraries in Settings, then select games to import. Detection alone never adds a game. Launch an imported game from its profile or externally while GameVault remains open. Use the actual game executable if automatic process matching is ambiguous.
+## Set up a library
 
-Settings controls Dark/Light/System appearance, color presets, independent custom colors, live preview, and the global profile-size preference. Custom dialog changes are previews until Apply; Cancel keeps existing colors. Background/surface hues adjust to the chosen mode to preserve contrast. Reset colors restores the original palette while retaining mode and profile size.
+Use **Find games** to look for installed Steam and Epic games. Select what to import. Use **Add local game** for a standalone executable. A title can remain in your library after uninstalling it. Filter and sort My Library, mark favorites, and group games into collections.
 
-Each profile also offers Compact, Comfortable and Expanded. Click its artwork to enlarge, scroll or use the zoom buttons, drag to pan, Reset to fit, and Escape or Close to return. Enlarging cannot improve the original image resolution. Missing artwork shows a placeholder.
+Open a profile to launch the game or locate its installation. When Steam confirms a pending update, **Update Available** opens Steam for manual management. **Refresh Installation** and the Game Update Center use locally available information. Missing evidence can produce **Unknown**.
 
-Session time is observed running time. Active time discounts idle/focus-loss periods according to Settings. Reading/cutscenes can be idle. The tracker cannot repair historical sessions or reconstruct Steam's lifetime AFK hours. For DualSense acceptance, compare a timed 3-minute focused session while pressing each input type, leave the pad neutral for over 60 seconds, then resume. Repeat over Bluetooth with Steam Input enabled and disabled, without emulation software; also verify 10-second Alt+Tab pause, keyboard/mouse, and unchanged previous sessions.
+## Artwork and themes
 
-Exit GameVault completely before copying vault_data. If close-to-tray is enabled, use Exit GameVault from the tray menu. Preserve every file, including artwork and recovery files. Keep V1 and V2 vaults independent. Test upgrades using a copy; never point a smoke-test runner at a personal vault. Downgrading may discard newer appearance preferences if the older application saves them, so keep separate versioned backups.
+Choose separate library covers and profile banners in **Manage Artwork**. Preview the crop, position and zoom before applying. You can also fit the original or use a blurred background. The game profile adjusts automatically to the window. The artwork viewer supports zoom, pan and Reset.
 
-## V2.3 candidate: completion times and updates
+Settings offers Dark, Light and System mode, presets and custom themes. Preview changes and choose Apply to save them. Close-to-tray can keep tracking active. Use **Exit GameVault** from the tray menu when backing up or upgrading.
 
-On a game profile, expand Find or change the HowLongToBeat match to search and
-select the correct edition. Refresh retrieves the saved match again; failed
-requests leave saved estimates visible. These are community estimates, not your
-personal playtime. The candidate's live website integration is independent and
-not represented as licensed or endorsed.
+## Playtime and completion
 
-Update badges use explicit Steam local update state. Open in Steam manages the
-update; Play remains available and Steam decides whether an update is required.
-Game Settings shows the evidence source, recorded time and Refresh update status.
-No pending update recorded is not a guarantee of being fully updated. When
-Steam is closed, only last-known evidence is shown, without live badges.
+Keep GameVault open to observe sessions. Total time measures observed runtime, while active time discounts inactivity using your settings. Reading and cutscenes can be classified as inactive. Steam's historical runtime may contain AFK time. Provisional estimates appear on profiles, and Statistics uses accepted estimates where appropriate. Dated charts reflect observed sessions.
+
+Previously saved HowLongToBeat estimates remain visible on game profiles. Live lookup is unavailable in the public build.
+
+## Back up and upgrade
+
+Use **Settings → Data Management** to create verified backups or export data. A restore stages a replacement for the next restart. Keep an independent backup before restoring. For a folder-level upgrade, exit GameVault fully and keep a complete copy of `vault_data` before moving it to the new extracted release. Never combine vault folders by overwriting newer files with older copies.

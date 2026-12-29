@@ -139,9 +139,21 @@ class _StorageOverviewPageState extends State<StorageOverviewPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Tracked library size',
-                  style: Theme.of(context).textTheme.titleMedium,
+                Row(
+                  children: [
+                    Icon(
+                      Icons.storage_rounded,
+                      size: 19,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Tracked library size',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
                 ),
                 Text(
                   storageSize(
@@ -183,7 +195,13 @@ class _StorageOverviewPageState extends State<StorageOverviewPage> {
           ),
           for (final drive in drives) ...[
             const SizedBox(height: 16),
-            SectionTitle(drive),
+            SectionTitle(
+              drive,
+              action: Text(
+                '${groups[drive]!.length} games',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
             ...((groups[drive]!..sort((a, b) {
                   final x = results[a.appId]?.bytes,
                       y = results[b.appId]?.bytes;
@@ -203,7 +221,24 @@ class _StorageOverviewPageState extends State<StorageOverviewPage> {
                       c.storageService?.stale(value!) == true;
                   return Card(
                     child: ListTile(
-                      title: Text(game.title),
+                      leading: MediaQuery.sizeOf(context).width < 700
+                          ? null
+                          : SizedBox(
+                              width: 38,
+                              height: 52,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(5),
+                                child: GameArtwork(
+                                  path: game.coverPath,
+                                  title: game.title,
+                                  presentation: game.artwork?.coverDisplay,
+                                ),
+                              ),
+                            ),
+                      title: Text(
+                        game.title,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                       subtitle: Text(
                         value?.notInstalled == true
                             ? 'No installed size'

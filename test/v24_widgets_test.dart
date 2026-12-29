@@ -179,7 +179,7 @@ void main() {
     },
   );
   testWidgets(
-    'sidebar manual collapse persists and responsive drawer preserves navigation',
+    'top navigation manual collapse persists and responsive drawer preserves navigation',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 840);
       tester.view.devicePixelRatio = 1;
