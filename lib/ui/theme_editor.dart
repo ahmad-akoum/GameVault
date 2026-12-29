@@ -15,6 +15,7 @@ class ThemeEditor extends StatefulWidget {
 
 class _ThemeEditorState extends State<ThemeEditor> {
   static const quick = [
+    0xff68edc0,
     0xffb8d96e,
     0xff78aaff,
     0xffbf9aff,
@@ -138,7 +139,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
         ],
       ),
       content: SizedBox(
-        width: 520,
+        width: 620,
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -249,8 +250,13 @@ class _ThemeEditorState extends State<ThemeEditor> {
                 ],
               ),
               const SizedBox(height: 8),
-              const Text('Quick colors'),
+              Text(
+                'Quick colors',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               Wrap(
+                spacing: 8,
+                runSpacing: 6,
                 children: [
                   for (final color in quick)
                     IconButton(
@@ -259,7 +265,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
                       onPressed: () => setState(
                         () => change(HSVColor.fromColor(Color(color))),
                       ),
-                      icon: Icon(Icons.circle, color: Color(color)),
+                      icon: Icon(Icons.circle, size: 30, color: Color(color)),
                     ),
                 ],
               ),

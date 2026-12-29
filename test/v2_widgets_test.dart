@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamevault/main.dart';
 import 'package:gamevault/models/game.dart';
+import 'package:gamevault/models/completion.dart';
 import 'package:gamevault/services/local_store.dart';
+import 'package:gamevault/services/hltb_provider.dart';
 import 'package:gamevault/services/steam_scanner.dart';
 import 'package:gamevault/state/vault_controller.dart';
 import 'package:gamevault/ui/components.dart';
@@ -21,6 +23,8 @@ class _CollectionStore extends LocalStore {
     List<VaultGame> games,
     VaultSettings settings, {
     List<Map<String, dynamic>> sessions = const [],
+    CompletionLibrary? completion,
+    CompletionLibrary? scores,
   }) async {
     saved = games;
   }
@@ -152,6 +156,54 @@ void main() {
     },
   );
 
+  testWidgets('public profile preserves saved estimates without lookup', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 3000);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final dir = (await tester.runAsync(fixtureDirectory))!;
+    final controller = VaultController(
+      store: LocalStore(dir),
+      scanner: SteamScanner(installationRoots: () async => []),
+      metadata: TestMetadata(),
+      hltb: const SavedProfileHltb(),
+    );
+    const entry = HltbEntry(id: 42, title: 'Saved estimate', main: 8);
+    controller.games = [
+      VaultGame(
+        appId: 1,
+        title: 'Fixture',
+        installPath: 'x',
+        libraryPath: 'x',
+        hltbState: HltbState.matched,
+        hltb: entry,
+      ),
+    ];
+    await controller.lookup(1, query: 'A different game');
+    expect(controller.game(1)?.hltb, same(entry));
+    expect(controller.game(1)?.hltbState, HltbState.matched);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DetailsPage(controller: controller, id: 1, onBack: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Source: HowLongToBeat • Saved estimate'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Live lookup is unavailable'), findsOneWidget);
+    expect(find.text('Refresh'), findsNothing);
+    expect(find.text('Find or change the HowLongToBeat match'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+    await tester.runAsync(() => dir.delete(recursive: true));
+  });
+
   for (final size in [
     const Size(880, 582),
     const Size(1280, 802),
@@ -186,12 +238,12 @@ void main() {
       ];
       await tester.pumpWidget(GameVaultApp(controller: c, manageWindow: false));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.bar_chart_rounded));
+      await tester.tap(find.byKey(const ValueKey('destination-5')));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(PageHeading, 'Statistics'), findsOneWidget);
       expect(find.text('Recorded sessions'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.byIcon(Icons.folder_outlined));
+      await tester.tap(find.byKey(const ValueKey('destination-6')));
       await tester.pumpAndSettle();
       await tester.runAsync(() async {
         await tester.tap(find.text('New collection'));
@@ -204,7 +256,7 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(c.settings.collections, ['Weekend']);
-      await tester.tap(find.byIcon(Icons.grid_view_outlined));
+      await tester.tap(find.byKey(const ValueKey('destination-1')));
       await tester.pumpAndSettle();
       await tester.tapAt(tester.getCenter(find.byType(GameTile)));
       await tester.pumpAndSettle();

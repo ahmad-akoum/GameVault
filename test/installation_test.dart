@@ -632,14 +632,13 @@ void main() {
       c.dispose();
     },
   );
-  test(
-    'narrow Expanded uses widescreen cap while desktop sizes remain unchanged',
-    () {
-      for (final size in ProfileSize.values) {
-        expect(profileArtworkHeight(size, 360), lessThanOrEqualTo(176));
-      }
-      expect(profileArtworkHeight(ProfileSize.expanded, 1280), 420);
-      expect(profileArtworkHeight(ProfileSize.comfortable, 1280), 260);
-    },
-  );
+  test('banner respects narrow widths and short desktop heights', () {
+    expect(profileArtworkHeight(360, 900), lessThanOrEqualTo(176));
+    expect(
+      profileArtworkHeight(1920, 720),
+      lessThan(profileArtworkHeight(1920, 1080)),
+    );
+    expect(profileArtworkHeight(1280, 2400), lessThan(400));
+    expect(profileArtworkHeight(2560, 1440), greaterThan(520));
+  });
 }

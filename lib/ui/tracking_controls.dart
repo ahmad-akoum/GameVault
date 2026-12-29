@@ -8,7 +8,7 @@ import 'components.dart';
 
 import 'steam_update_indicator.dart';
 
-enum TrackingSection { summary, settings }
+enum TrackingSection { summary, settings, actions, notice }
 
 class TrackingControls extends StatelessWidget {
   const TrackingControls({
@@ -34,7 +34,8 @@ class TrackingControls extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (section == TrackingSection.summary) ...[
+        if (section == TrackingSection.summary ||
+            section == TrackingSection.actions) ...[
           Wrap(
             spacing: 12,
             runSpacing: 12,
@@ -68,12 +69,22 @@ class TrackingControls extends StatelessWidget {
                           c.pendingLaunches.containsKey(g.appId)
                       ? null
                       : () => c.launch(g.appId),
-                  icon: const Icon(Icons.play_arrow),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(146, 44),
+                    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  icon: const Icon(Icons.play_arrow_rounded),
                   label: const Text('Play Game'),
                 ),
               if (notInstalled) const Text('Not Installed'),
             ],
           ),
+        ],
+        if (section == TrackingSection.summary ||
+            section == TrackingSection.notice) ...[
           if (!verified && !notInstalled && !c.running(g.appId))
             const Text(
               'Installation could not be verified. Use Refresh Installation in Game Settings.',

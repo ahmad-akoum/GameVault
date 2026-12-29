@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamevault/models/game.dart';
+import 'package:gamevault/models/completion.dart';
 import 'package:gamevault/models/play_session.dart';
 import 'package:gamevault/services/session_tracker.dart';
 import 'package:gamevault/services/local_store.dart';
@@ -32,9 +33,16 @@ class _MonitorStore extends LocalStore {
     List<VaultGame> games,
     VaultSettings settings, {
     List<Map<String, dynamic>> sessions = const [],
+    CompletionLibrary? completion,
+    CompletionLibrary? scores,
   }) async {
     if (fail) throw const StorageFailure('Injected save failure');
-    await super.save(games, settings, sessions: sessions);
+    await super.save(
+      games,
+      settings,
+      sessions: sessions,
+      completion: completion,
+    );
   }
 }
 

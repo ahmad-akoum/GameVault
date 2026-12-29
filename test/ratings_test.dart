@@ -290,7 +290,7 @@ void main() {
 
   for (final profile in ProfileSize.values) {
     testWidgets(
-      'ratings precede launch controls in the ${profile.name} profile',
+      'ratings remain visible below launch controls in the ${profile.name} profile',
       (tester) async {
         tester.view.physicalSize = const Size(1280, 840);
         tester.view.devicePixelRatio = 1;
@@ -327,7 +327,7 @@ void main() {
         expect(location, findsOneWidget);
         expect(
           tester.getTopLeft(ratings).dy,
-          lessThan(tester.getTopLeft(location).dy),
+          greaterThan(tester.getBottomLeft(location).dy),
         );
         expect(tester.getBottomRight(ratings).dy, lessThan(840));
         expect(tester.takeException(), isNull);
@@ -351,6 +351,11 @@ void main() {
       ]);
       final p = RatingApi(
         MockClient((r) async {
+          if (r.url.host == 'store.steampowered.com') {
+            return reply({
+              '10': {'success': false},
+            });
+          }
           expect(r.headers['ITAD-API-Key'], 'mock-itad');
           if (r.url.path.endsWith('lookup/v1')) {
             expect(r.url.queryParameters['appid'], '10');
@@ -411,6 +416,9 @@ void main() {
               'results': [
                 {'url': 'https://store.steampowered.com/app/$id/Sample_Game/'},
               ],
+            }),
+            '/api/appdetails' => reply({
+              '10': {'success': false},
             }),
             _ => throw StateError('unexpected endpoint'),
           };
@@ -491,6 +499,11 @@ void main() {
       var requests = 0;
       final p = RatingApi(
         MockClient((r) async {
+          if (r.url.host == 'store.steampowered.com') {
+            return reply({
+              '10': {'success': false},
+            });
+          }
           requests++;
           return http.Response('', status, headers: {'Retry-After': '60'});
         }),
@@ -562,7 +575,7 @@ void main() {
       final dir = await Directory.systemTemp.createTemp('gamevault_ratings_');
       addTearDown(() => dir.delete(recursive: true));
       final file = File('${dir.path}/ratings_cache.json');
-      const future = '{"version":2,"games":{}}';
+      const future = '{"version":9,"games":{}}';
       await file.writeAsString(future);
       final c = RatingsController(
         dir,

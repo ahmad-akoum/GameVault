@@ -27,205 +27,209 @@ class DataManagement extends StatelessWidget {
         final config = data.settings;
         final palette = Theme.of(context).colorScheme;
         final backupAvailable = enabled && !data.pendingRestore;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SectionTitle('Data Management'),
-            Container(
-              decoration: BoxDecoration(
-                color: palette.surfaceContainer,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Backup and restore',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Back up your library, sessions, settings, completion dates and managed imports. Restore replaces the active vault after a restart.',
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: backupAvailable ? data.create : null,
-                        icon: const Icon(Icons.backup_outlined),
-                        label: const Text('Create Backup'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: backupAvailable
-                            ? () => _restore(context)
-                            : null,
-                        icon: const Icon(Icons.settings_backup_restore),
-                        label: const Text('Restore Backup'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: enabled
-                            ? () =>
-                                  data.openDirectory(WindowsGames.openLocation)
-                            : null,
-                        icon: const Icon(Icons.folder_open),
-                        label: const Text('Open Backup Folder'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Backup location',
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  SelectableText(data.destination.path),
-                  TextButton.icon(
-                    onPressed: enabled
-                        ? () async {
-                            final directory = await getDirectoryPath(
-                              confirmButtonText: 'Use this folder',
-                            );
-                            if (directory != null) {
-                              await data.configure(location: directory);
-                            }
-                          }
-                        : null,
-                    icon: const Icon(Icons.drive_folder_upload_outlined),
-                    label: const Text('Change location'),
-                  ),
-                  const Divider(),
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Automatic backups'),
-                    subtitle: const Text(
-                      'Runs while GameVault is open or in the tray. Missed backups run after launch.',
+        return VaultPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SectionTitle('Data Management'),
+              Container(
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  border: Border.all(color: palette.outlineVariant),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Backup and restore',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    value: config.enabled,
-                    onChanged: backupAvailable
-                        ? (value) => data.configure(enabled: value)
-                        : null,
-                  ),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 10,
-                    children: [
-                      SizedBox(
-                        width: 155,
-                        child: DropdownButtonFormField<BackupFrequency>(
-                          key: ValueKey(config.frequency),
-                          initialValue: config.frequency,
-                          decoration: const InputDecoration(
-                            labelText: 'Frequency',
-                          ),
-                          isExpanded: true,
-                          items: const [
-                            DropdownMenuItem(
-                              value: BackupFrequency.daily,
-                              child: Text('Daily'),
-                            ),
-                            DropdownMenuItem(
-                              value: BackupFrequency.weekly,
-                              child: Text('Weekly'),
-                            ),
-                          ],
-                          onChanged: backupAvailable && config.enabled
-                              ? (value) => data.configure(frequency: value)
-                              : null,
-                        ),
-                      ),
-                      SizedBox(
-                        width: 165,
-                        child: DropdownButtonFormField<int>(
-                          key: ValueKey(config.retention),
-                          initialValue: config.retention,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Backups to keep',
-                          ),
-                          items: [
-                            for (var n = 1; n <= 30; n++)
-                              DropdownMenuItem(value: n, child: Text('$n')),
-                          ],
-                          onChanged: backupAvailable && config.enabled
-                              ? (value) => data.configure(retention: value)
-                              : null,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    config.lastSuccess == null
-                        ? 'Last successful backup · None yet'
-                        : 'Last successful backup · ${localDateAndTime(context, config.lastSuccess!)}',
-                  ),
-                  if (data.busy) ...[
-                    const SizedBox(height: 8),
-                    const LinearProgressIndicator(),
-                  ],
-                  if (data.message case final message?)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          message,
-                          style: TextStyle(
-                            color: data.failed
-                                ? palette.error
-                                : palette.primary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (data.pendingRestore && data.message == null)
+                    const SizedBox(height: 4),
                     const Text(
-                      'Restore queued. Fully exit and reopen GameVault to apply it.',
+                      'Back up your library, sessions, settings, completion dates and managed imports. Restore replaces the active vault after a restart.',
                     ),
-                  if (controller.restoreNotice case final notice?)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(notice),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: backupAvailable ? data.create : null,
+                          icon: const Icon(Icons.backup_outlined),
+                          label: const Text('Create Backup'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: backupAvailable
+                              ? () => _restore(context)
+                              : null,
+                          icon: const Icon(Icons.settings_backup_restore),
+                          label: const Text('Restore Backup'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: enabled
+                              ? () => data.openDirectory(
+                                  WindowsGames.openLocation,
+                                )
+                              : null,
+                          icon: const Icon(Icons.folder_open),
+                          label: const Text('Open Backup Folder'),
+                        ),
+                      ],
                     ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Backups exclude credentials, ratings caches, downloaded artwork and provider estimates. External artwork stays at its original location.',
+                    const SizedBox(height: 14),
+                    Text(
+                      'Backup location',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    SelectableText(data.destination.path),
+                    TextButton.icon(
+                      onPressed: enabled
+                          ? () async {
+                              final directory = await getDirectoryPath(
+                                confirmButtonText: 'Use this folder',
+                              );
+                              if (directory != null) {
+                                await data.configure(location: directory);
+                              }
+                            }
+                          : null,
+                      icon: const Icon(Icons.drive_folder_upload_outlined),
+                      label: const Text('Change location'),
+                    ),
+                    const Divider(),
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Automatic backups'),
+                      subtitle: const Text(
+                        'Runs while GameVault is open or in the tray. Missed backups run after launch.',
+                      ),
+                      value: config.enabled,
+                      onChanged: backupAvailable
+                          ? (value) => data.configure(enabled: value)
+                          : null,
+                    ),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 10,
+                      children: [
+                        SizedBox(
+                          width: 155,
+                          child: DropdownButtonFormField<BackupFrequency>(
+                            key: ValueKey(config.frequency),
+                            initialValue: config.frequency,
+                            decoration: const InputDecoration(
+                              labelText: 'Frequency',
+                            ),
+                            isExpanded: true,
+                            items: const [
+                              DropdownMenuItem(
+                                value: BackupFrequency.daily,
+                                child: Text('Daily'),
+                              ),
+                              DropdownMenuItem(
+                                value: BackupFrequency.weekly,
+                                child: Text('Weekly'),
+                              ),
+                            ],
+                            onChanged: backupAvailable && config.enabled
+                                ? (value) => data.configure(frequency: value)
+                                : null,
+                          ),
+                        ),
+                        SizedBox(
+                          width: 165,
+                          child: DropdownButtonFormField<int>(
+                            key: ValueKey(config.retention),
+                            initialValue: config.retention,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Backups to keep',
+                            ),
+                            items: [
+                              for (var n = 1; n <= 30; n++)
+                                DropdownMenuItem(value: n, child: Text('$n')),
+                            ],
+                            onChanged: backupAvailable && config.enabled
+                                ? (value) => data.configure(retention: value)
+                                : null,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      config.lastSuccess == null
+                          ? 'Last successful backup · None yet'
+                          : 'Last successful backup · ${localDateAndTime(context, config.lastSuccess!)}',
+                    ),
+                    if (data.busy) ...[
+                      const SizedBox(height: 8),
+                      const LinearProgressIndicator(),
+                    ],
+                    if (data.message case final message?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            message,
+                            style: TextStyle(
+                              color: data.failed
+                                  ? palette.error
+                                  : palette.primary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (data.pendingRestore && data.message == null)
+                      const Text(
+                        'Restore queued. Fully exit and reopen GameVault to apply it.',
+                      ),
+                    if (controller.restoreNotice case final notice?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(notice),
+                      ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Backups exclude credentials, ratings caches, downloaded artwork and provider estimates. External artwork stays at its original location.',
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Export for analysis',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const Text(
+                'CSV and JSON files can be opened in other tools. Use a verified backup for restoration.',
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: enabled
+                        ? () => _export(context, ExportKind.library)
+                        : null,
+                    icon: const Icon(Icons.file_download_outlined),
+                    label: const Text('Export Game Library'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: enabled
+                        ? () => _export(context, ExportKind.sessions)
+                        : null,
+                    icon: const Icon(Icons.table_chart_outlined),
+                    label: const Text('Export Gaming Sessions'),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Export for analysis',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const Text(
-              'CSV and JSON files can be opened in other tools. Use a verified backup for restoration.',
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: enabled
-                      ? () => _export(context, ExportKind.library)
-                      : null,
-                  icon: const Icon(Icons.file_download_outlined),
-                  label: const Text('Export Game Library'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: enabled
-                      ? () => _export(context, ExportKind.sessions)
-                      : null,
-                  icon: const Icon(Icons.table_chart_outlined),
-                  label: const Text('Export Gaming Sessions'),
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         );
       },
     );

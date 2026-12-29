@@ -34,6 +34,7 @@ if archive.exists():
 files = [release / 'gamevault.exe', release / 'flutter_windows.dll', release / 'data/icudtl.dat', release / 'data/app.so']
 assert all(p.is_file() for p in files), 'Incomplete runtime'
 files = sorted(set([release / 'gamevault.exe', *release.glob('*.dll'), *release.glob('native_assets.json'), *(p for p in (release / 'data').rglob('*') if p.is_file())]))
+notices = root / 'THIRD_PARTY_NOTICES.txt'
 assert not any('vault' in p.relative_to(release).parts[:-1] or 'vault_data' in p.parts for p in files)
 for file in files:
     content = file.read_bytes().lower()
@@ -47,11 +48,13 @@ for file in files:
 with zipfile.ZipFile(archive, 'x', zipfile.ZIP_DEFLATED) as z:
     for file in files:
         z.write(file, file.relative_to(release).as_posix())
+    z.write(notices, notices.name)
 with zipfile.ZipFile(archive) as z:
     assert z.testzip() is None
-    assert len(z.namelist()) == len(files)
+    assert len(z.namelist()) == len(files) + 1
+    assert z.read(notices.name) == notices.read_bytes()
     for file in files:
         assert hashlib.sha256(file.read_bytes()).digest() == hashlib.sha256(z.read(file.relative_to(release).as_posix())).digest()
 sha = hashlib.sha256(archive.read_bytes()).hexdigest()
 (out / 'SHA256SUMS.txt').write_text(f'{sha}  {archive.name}\n')
-print(f'{archive}\n{len(files)} runtime files, all verified\nSHA256 {sha}')
+print(f'{archive}\n{len(files)} runtime files and third-party notices verified\nSHA256 {sha}')

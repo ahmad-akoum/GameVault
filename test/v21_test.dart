@@ -153,136 +153,130 @@ void main() {
     const Size(1280, 802),
     const Size(1920, 1042),
   ]) {
-    testWidgets('all profile sizes and artwork controls fit $size', (
-      tester,
-    ) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = size;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final dir = (await tester.runAsync(fixtureDirectory))!;
-      final c = VaultController(
-        store: LocalStore(dir),
-        scanner: SteamScanner(installationRoots: () async => []),
-        metadata: TestMetadata(),
-        hltb: TestHltb(),
-      );
-      await tester.runAsync(c.initialize);
-      c.games = [
-        VaultGame(
-          appId: 1,
-          title: 'A long example game title for responsive layout',
-          installPath: 'x',
-          libraryPath: 'x',
-        ),
-      ];
-      var previousHeight = 0.0;
-      for (final profile in ProfileSize.values) {
-        c.settings = c.settings.copy(profileSize: profile);
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: vaultTheme(Brightness.dark, c.settings.accent),
-            home: Scaffold(
-              body: DetailsPage(controller: c, id: 1, onBack: () {}),
-            ),
+    testWidgets(
+      'legacy sizes all use the same responsive artwork controls at $size',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final dir = (await tester.runAsync(fixtureDirectory))!;
+        final c = VaultController(
+          store: LocalStore(dir),
+          scanner: SteamScanner(installationRoots: () async => []),
+          metadata: TestMetadata(),
+          hltb: TestHltb(),
+        );
+        await tester.runAsync(c.initialize);
+        c.games = [
+          VaultGame(
+            appId: 1,
+            title: 'A long example game title for responsive layout',
+            installPath: 'x',
+            libraryPath: 'x',
           ),
-        );
-        await tester.pumpAndSettle();
-        final art = find.byKey(const ValueKey('profileArtwork'));
-        final height = tester.getSize(art).height;
-        expect(height, greaterThan(previousHeight));
-        expect(
-          height,
-          lessThanOrEqualTo(switch (profile) {
-            ProfileSize.compact => 180,
-            ProfileSize.comfortable => 260,
-            ProfileSize.expanded => 420,
-          }),
-        );
-        if (size.height >= 960 && profile == ProfileSize.expanded) {
-          expect(height, 420);
+        ];
+        var previousHeight = 0.0;
+        for (final profile in ProfileSize.values) {
+          c.settings = c.settings.copy(profileSize: profile);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: vaultTheme(Brightness.dark, c.settings.accent),
+              home: Scaffold(
+                body: DetailsPage(controller: c, id: 1, onBack: () {}),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final art = find.byKey(const ValueKey('profileArtwork'));
+          final height = tester.getSize(art).height;
+          expect(height, profileArtworkHeight(size.width, size.height));
+          if (previousHeight > 0) expect(height, previousHeight);
+          expect(find.text('Comfortable'), findsNothing);
+          previousHeight = height;
+          await tester.tap(find.byTooltip('Enlarge artwork'));
+          await tester.pumpAndSettle();
+          expect(find.byType(ArtworkViewer), findsOneWidget);
+          final viewer = tester.widget<InteractiveViewer>(
+            find.byType(InteractiveViewer),
+          );
+          await tester.tap(find.byTooltip('Zoom in'));
+          await tester.pump();
+          expect(
+            viewer.transformationController!.value.getMaxScaleOnAxis(),
+            greaterThan(1),
+          );
+          await tester.tap(find.byTooltip('Zoom out'));
+          await tester.pump();
+          expect(
+            viewer.transformationController!.value.getMaxScaleOnAxis(),
+            closeTo(1, .01),
+          );
+          await tester.tap(find.byTooltip('Zoom in'));
+          await tester.tap(find.byTooltip('Reset zoom'));
+          await tester.pump();
+          expect(viewer.transformationController!.value.getMaxScaleOnAxis(), 1);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pumpAndSettle();
+          expect(find.byType(ArtworkViewer), findsNothing);
+          expect(find.byType(DetailsPage), findsOneWidget);
+          await tester.tap(find.byTooltip('Enlarge artwork'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Close artwork'));
+          await tester.pumpAndSettle();
+          expect(find.byType(ArtworkViewer), findsNothing);
+          expect(tester.takeException(), isNull);
         }
-        previousHeight = height;
-        await tester.tap(find.byTooltip('Enlarge artwork'));
-        await tester.pumpAndSettle();
-        expect(find.byType(ArtworkViewer), findsOneWidget);
-        final viewer = tester.widget<InteractiveViewer>(
-          find.byType(InteractiveViewer),
+        await tester.pumpWidget(
+          GameVaultApp(controller: c, manageWindow: false),
         );
-        await tester.tap(find.byTooltip('Zoom in'));
-        await tester.pump();
-        expect(
-          viewer.transformationController!.value.getMaxScaleOnAxis(),
-          greaterThan(1),
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.tune));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Cobalt'),
+          200,
+          scrollable: find
+              .descendant(
+                of: find.byType(SettingsPage),
+                matching: find.byType(Scrollable),
+              )
+              .first,
         );
-        await tester.tap(find.byTooltip('Zoom out'));
-        await tester.pump();
-        expect(
-          viewer.transformationController!.value.getMaxScaleOnAxis(),
-          closeTo(1, .01),
+        await tester.ensureVisible(find.text('Cobalt'));
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Cobalt'));
+          await tester.pumpAndSettle();
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+        });
+        await tester.pumpAndSettle();
+        expect(c.settings.background, appearancePresets['Cobalt']!.$2);
+        await tester.scrollUntilVisible(
+          find.text('Custom Background'),
+          100,
+          scrollable: find
+              .descendant(
+                of: find.byType(SettingsPage),
+                matching: find.byType(Scrollable),
+              )
+              .first,
         );
-        await tester.tap(find.byTooltip('Zoom in'));
-        await tester.tap(find.byTooltip('Reset zoom'));
-        await tester.pump();
-        expect(viewer.transformationController!.value.getMaxScaleOnAxis(), 1);
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.ensureVisible(find.text('Custom Background'));
         await tester.pumpAndSettle();
-        expect(find.byType(ArtworkViewer), findsNothing);
-        expect(find.byType(DetailsPage), findsOneWidget);
-        await tester.tap(find.byTooltip('Enlarge artwork'));
+        await tester.tap(find.text('Custom Background'));
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Close artwork'));
+        await tester.enterText(find.byType(TextField), 'ABCDEF');
         await tester.pumpAndSettle();
-        expect(find.byType(ArtworkViewer), findsNothing);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(c.settings.background, appearancePresets['Cobalt']!.$2);
         expect(tester.takeException(), isNull);
-      }
-      await tester.pumpWidget(GameVaultApp(controller: c, manageWindow: false));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.tune));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Cobalt'),
-        200,
-        scrollable: find
-            .descendant(
-              of: find.byType(SettingsPage),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await tester.ensureVisible(find.text('Cobalt'));
-      await tester.pumpAndSettle();
-      await tester.runAsync(() async {
-        await tester.tap(find.text('Cobalt'));
-        await tester.pumpAndSettle();
-        await Future<void>.delayed(const Duration(milliseconds: 250));
-      });
-      await tester.pumpAndSettle();
-      expect(c.settings.background, appearancePresets['Cobalt']!.$2);
-      await tester.scrollUntilVisible(
-        find.text('Custom Background'),
-        100,
-        scrollable: find
-            .descendant(
-              of: find.byType(SettingsPage),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await tester.ensureVisible(find.text('Custom Background'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Custom Background'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'ABCDEF');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(c.settings.background, appearancePresets['Cobalt']!.$2);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-      await tester.runAsync(c.shutdown);
-      c.dispose();
-      await tester.runAsync(() => dir.delete(recursive: true));
-    });
+        await tester.pumpWidget(const SizedBox());
+        await tester.runAsync(c.shutdown);
+        c.dispose();
+        await tester.runAsync(() => dir.delete(recursive: true));
+      },
+    );
   }
 }

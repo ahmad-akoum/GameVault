@@ -26,7 +26,12 @@ class StatisticsCalendar extends StatefulWidget {
   State<StatisticsCalendar> createState() => _StatisticsCalendarState();
 }
 
-class _StatisticsCalendarState extends State<StatisticsCalendar> {
+class _StatisticsCalendarState extends State<StatisticsCalendar>
+    with AutomaticKeepAliveClientMixin {
+  // Keep the one calendar alive across sliver eviction. Recreating hundreds
+  // of interactive day cells on the reverse scroll also lost the viewed month.
+  @override
+  bool get wantKeepAlive => true;
   late DateTime _month = DateTime.utc(widget.today.year, widget.today.month);
   bool _singleMonth = false;
   DateTime? _cursor;
@@ -74,7 +79,12 @@ class _StatisticsCalendarState extends State<StatisticsCalendar> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) {
+    super.build(context);
+    return _calendar(context);
+  }
+
+  Widget _calendar(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
       final compact = bounds.maxWidth < 610;
       final monthView = compact || _singleMonth;

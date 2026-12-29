@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../models/game.dart';
+import '../models/completion.dart';
+import '../services/completion_provider.dart';
 import '../models/playtime_reconciliation.dart';
 import '../models/artwork_presentation.dart';
 import '../services/local_store.dart';
@@ -34,6 +36,8 @@ class VaultController extends ChangeNotifier {
     this.startup,
     this.ratings,
     this.dataManagement,
+    this.scoresProvider,
+    this.completionProvider = const UnavailableCompletionProvider(),
     SteamPlaytimeService? steamPlaytime,
   }) : playtime = steamPlaytime == null
            ? null
@@ -103,9 +107,14 @@ class VaultController extends ChangeNotifier {
   }
 
   final LocalStore store;
+  final CompletionProvider completionProvider;
+  final CompletionProvider? scoresProvider;
+  CompletionLibrary scores = const CompletionLibrary();
+  CompletionLibrary completion = const CompletionLibrary();
   final SteamScanner scanner;
   final GameMetadataProvider metadata;
   final HltbProvider hltb;
+  bool get canLookupHltb => hltb is! SavedProfileHltb;
   final GamePlatform? platform;
   final EpicScanner? epicScanner;
   final InstalledStorageService? storageService;
@@ -542,6 +551,8 @@ class VaultController extends ChangeNotifier {
       final snapshot = await store.load();
       games = snapshot.games;
       settings = snapshot.settings;
+      completion = snapshot.completion;
+      scores = snapshot.scores;
       tracker.load(snapshot.sessions);
       if (snapshot.recovered) {
         error = 'Your library was recovered from its previous saved version.';
@@ -599,7 +610,13 @@ class VaultController extends ChangeNotifier {
               'GameVault is closing or its data is unavailable.',
             );
           }
-          await store.save(games, settings, sessions: tracker.toJson());
+          await store.save(
+            games,
+            settings,
+            sessions: tracker.toJson(),
+            completion: completion,
+            scores: scores,
+          );
           snapshot = await data.backup.capture(stage, kind, owner);
         });
         return snapshot!;
@@ -672,12 +689,25 @@ class VaultController extends ChangeNotifier {
     if (changed && !_closing) notifyListeners();
   }
 
-  Future<bool> _commit(List<VaultGame> next, VaultSettings nextSettings) async {
+  Future<bool> _commit(
+    List<VaultGame> next,
+    VaultSettings nextSettings, {
+    CompletionLibrary? nextCompletion,
+    CompletionLibrary? nextScores,
+  }) async {
     if (storageBlocked) {
       return false;
     }
     try {
-      await store.save(next, nextSettings, sessions: tracker.toJson());
+      await store.save(
+        next,
+        nextSettings,
+        sessions: tracker.toJson(),
+        completion: nextCompletion ?? completion,
+        scores: nextScores ?? scores,
+      );
+      completion = nextCompletion ?? completion;
+      scores = nextScores ?? scores;
       _sessionSavePending = false;
       final gameRatings = ratings;
       if (!_closing && gameRatings != null && next.length > games.length) {
@@ -724,7 +754,12 @@ class VaultController extends ChangeNotifier {
         );
       });
   Future<void> remove(int id) => _mutate(() async {
-    await _commit(games.where((g) => g.appId != id).toList(), settings);
+    await _commit(
+      games.where((g) => g.appId != id).toList(),
+      settings,
+      nextCompletion: completion.withoutGame(id),
+      nextScores: scores.withoutGame(id),
+    );
   });
   Future<void> scan() async {
     if (scanning) {
@@ -1144,6 +1179,7 @@ class VaultController extends ChangeNotifier {
   });
 
   Future<void> lookup(int id, {String? query}) {
+    if (!canLookupHltb) return Future<void>.value();
     final result = _lookupTail.then((_) => _lookup(id, query));
     _lookupTail = result.catchError((Object e) {
       stderr.writeln(e);
@@ -1218,6 +1254,72 @@ class VaultController extends ChangeNotifier {
       hltbMessage: 'Selected ${entry.title}',
     ),
   );
+  Future<bool> toggleCompletionBookmark(
+    CompletionReference reference, {
+    bool forScores = false,
+  }) async {
+    if (_closing) return false;
+    var saved = false;
+    await _mutate(() async {
+      if (_closing) return;
+      final collection = forScores ? scores : completion;
+      final provider = forScores ? scoresProvider : completionProvider;
+      if (provider == null ||
+          !collection.saved.containsKey(reference.key) &&
+              (!provider.canSaveIdentity ||
+                  !provider.accepts(reference.provider))) {
+        return;
+      }
+      final changed = collection.bookmark(reference);
+      saved = await _commit(
+        games,
+        settings,
+        nextCompletion: forScores ? null : changed,
+        nextScores: forScores ? changed : null,
+      );
+    });
+    return saved;
+  }
+
+  Future<bool> linkCompletion(
+    int id,
+    CompletionReference reference, {
+    required VaultGame reviewed,
+    required CompletionId? reviewedLink,
+    bool forScores = false,
+  }) async {
+    final provider = forScores ? scoresProvider : completionProvider;
+    if (_closing ||
+        provider == null ||
+        !provider.canSaveIdentity ||
+        !provider.accepts(reference.provider)) {
+      return false;
+    }
+    var saved = false;
+    await _mutate(() async {
+      final current = game(id);
+      final collection = forScores ? scores : completion;
+      // Recheck inside the same queue used for profile edits and deletes.
+      if (_closing ||
+          current == null ||
+          current.title != reviewed.title ||
+          current.source != reviewed.source ||
+          current.executablePath != reviewed.executablePath ||
+          (!forScores && current.hltb?.id != reviewed.hltb?.id) ||
+          collection.links[id]?.key != reviewedLink) {
+        return;
+      }
+      final changed = collection.link(id, reference);
+      saved = await _commit(
+        games,
+        settings,
+        nextCompletion: forScores ? null : changed,
+        nextScores: forScores ? changed : null,
+      );
+    });
+    return saved;
+  }
+
   void dismissError() {
     error = null;
     installationNotice = null;

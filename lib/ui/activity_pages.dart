@@ -57,9 +57,12 @@ class ActivitySummary extends StatelessWidget {
             .map(
               (v) => Container(
                 width:
-                    (size.maxWidth - (size.maxWidth > 700 ? 36 : 12)) /
-                    (size.maxWidth > 700 ? 4 : 2),
-                padding: const EdgeInsets.all(20),
+                    (size.maxWidth - (size.maxWidth > 510 ? 36 : 12)) /
+                    (size.maxWidth > 510 ? 4 : 2),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 18,
+                ),
                 decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.surfaceContainer,
                   borderRadius: BorderRadius.circular(14),
@@ -85,13 +88,13 @@ class ActivitySummary extends StatelessWidget {
                             v.$1,
                             style: const TextStyle(
                               fontSize: 10,
-                              letterSpacing: 1.2,
+                              letterSpacing: .35,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 8),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'desktop_navigation.dart';
 
 import 'package:flutter/material.dart';
 import '../models/game.dart';
@@ -12,10 +13,18 @@ import 'statistics_page.dart';
 import 'collections_page.dart';
 import 'theme.dart';
 import 'storage_overview_page.dart';
+import 'completion_page.dart';
 
 class VaultShell extends StatefulWidget {
-  const VaultShell({super.key, required this.controller});
+  const VaultShell({
+    super.key,
+    required this.controller,
+    this.windowActions,
+    this.showStandaloneCompletion = true,
+  });
+  final Widget? windowActions;
   final VaultController controller;
+  final bool showStandaloneCompletion;
   @override
   State<VaultShell> createState() => _VaultShellState();
 }
@@ -26,6 +35,9 @@ class _VaultShellState extends State<VaultShell> {
   int? detail;
   GameStatus? initialStatus;
   int libraryKey = 0;
+  final _hltbSession = CatalogPageSession();
+  final _scoresSession = CatalogPageSession();
+  final _catalogDiscovery = CatalogDiscovery();
   late final AppLifecycleListener _lifecycle;
   Timer? _badgeDebounce;
 
@@ -110,10 +122,15 @@ class _VaultShellState extends State<VaultShell> {
         ),
       );
     }
-    final narrow = MediaQuery.sizeOf(context).width < 600;
-    final canToggleSidebar = MediaQuery.sizeOf(context).width >= 1050;
-    final compact =
-        !narrow && (!canToggleSidebar || c.settings.sidebarCollapsed);
+    final width = MediaQuery.sizeOf(context).width;
+    final effective =
+        width / MediaQuery.textScalerOf(context).scale(1).clamp(1, 2);
+    final narrow = effective < 700;
+    final inset = (width * .023).clamp(12.0, 60.0);
+    final discovery =
+        c.completionProvider.requiresSubmit && c.scoresProvider != null
+        ? _catalogDiscovery
+        : null;
     final content = detail != null
         ? DetailsPage(
             key: ValueKey(detail),
@@ -148,6 +165,19 @@ class _VaultShellState extends State<VaultShell> {
             5 => StatisticsPage(controller: c, onOpen: _open),
             6 => CollectionsPage(controller: c, onOpen: _open),
             8 => StorageOverviewPage(controller: c, onOpen: _open),
+            9 when widget.showStandaloneCompletion => CompletionPage(
+              key: const ValueKey(9),
+              controller: c,
+              session: _hltbSession,
+              discovery: discovery,
+            ),
+            10 when c.scoresProvider != null => CompletionPage(
+              controller: c,
+              forScores: true,
+              key: const ValueKey(10),
+              session: _scoresSession,
+              discovery: discovery,
+            ),
             3 => SettingsPage(controller: c, onScan: _scan),
             _ => DetectedPage(
               controller: c,
@@ -155,296 +185,122 @@ class _VaultShellState extends State<VaultShell> {
               onLibrary: () => _library(),
             ),
           };
-    final navigation = Container(
-      width: compact ? 78 : 214,
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        border: Border(right: BorderSide(color: scheme.outlineVariant)),
+    final nav = DesktopNavigation(
+      page: page,
+      width: effective,
+      collapsed: c.settings.sidebarCollapsed,
+      personalScores: c.scoresProvider != null,
+      standaloneCompletion: widget.showStandaloneCompletion,
+      actions: widget.windowActions,
+      onMenu: () => scaffoldKey.currentState?.openDrawer(),
+      onToggle: () => c.setSettings(
+        c.settings.copy(sidebarCollapsed: !c.settings.sidebarCollapsed),
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: IntrinsicHeight(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
-                    child: Column(
-                      children: [
-                        if (compact)
-                          Icon(
-                            Icons.inventory_2_outlined,
-                            color: scheme.primary,
-                            size: 27,
-                          ),
-                        Row(
-                          children: [
-                            if (!compact) ...[
-                              Icon(
-                                Icons.inventory_2_outlined,
-                                color: scheme.primary,
-                                size: 27,
-                              ),
-                              const SizedBox(width: 10),
-                              const Expanded(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    'GameVault',
-                                    style: TextStyle(
-                                      fontSize: 21,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                            if (canToggleSidebar)
-                              IconButton(
-                                key: const ValueKey('sidebarToggle'),
-                                tooltip: compact
-                                    ? 'Expand navigation'
-                                    : 'Collapse navigation',
-                                onPressed: () => c.setSettings(
-                                  c.settings.copy(
-                                    sidebarCollapsed:
-                                        !c.settings.sidebarCollapsed,
-                                  ),
-                                ),
-                                icon: Icon(
-                                  compact
-                                      ? Icons.chevron_right
-                                      : Icons.chevron_left,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  _nav(0, Icons.home_outlined, 'Home', compact),
-                  _nav(1, Icons.grid_view_outlined, 'My Library', compact),
-                  _nav(2, Icons.favorite_border, 'Favorites', compact),
-                  _nav(6, Icons.folder_outlined, 'Collections', compact),
-                  _nav(5, Icons.bar_chart_rounded, 'Statistics', compact),
-                  _nav(8, Icons.storage_outlined, 'Storage Overview', compact),
-                  const SizedBox(height: 24),
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: compact ? 14 : 22,
-                    ),
-                    child: const Divider(),
-                  ),
-                  const SizedBox(height: 16),
-                  _nav(4, Icons.manage_search, 'Find games', compact),
-                  _nav(7, Icons.add_box_outlined, 'Add local game', compact),
-                  const Spacer(),
-                  _nav(3, Icons.tune, 'Settings', compact),
-                  const SizedBox(height: 20),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+      onSelect: _select,
     );
     return Scaffold(
       key: scaffoldKey,
-      drawer: narrow ? Drawer(child: navigation) : null,
-      body: Row(
+      drawer: narrow ? Drawer(child: nav.drawer(context)) : null,
+      body: Column(
         children: [
-          if (!narrow) navigation,
-          Expanded(
-            child: Column(
-              children: [
-                if (narrow)
-                  Builder(
-                    builder: (context) => Align(
-                      alignment: Alignment.centerLeft,
-                      child: IconButton(
-                        tooltip: 'Open navigation',
-                        icon: const Icon(Icons.menu),
-                        onPressed: () => Scaffold.of(context).openDrawer(),
-                      ),
-                    ),
-                  ),
-                if (c.trackingError != null)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    color: scheme.secondaryContainer,
-                    child: Text(c.trackingError!),
-                  ),
-                if (c.error != null || c.installationNotice != null)
-                  Container(
+          nav,
+          if (c.trackingError != null)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              color: scheme.secondaryContainer,
+              child: Text(c.trackingError!),
+            ),
+          if (c.error != null || c.installationNotice != null)
+            Container(
+              color: c.error == null
+                  ? scheme.secondaryContainer
+                  : scheme.errorContainer,
+              padding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    size: 18,
                     color: c.error == null
-                        ? scheme.secondaryContainer
-                        : scheme.errorContainer,
-                    padding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          size: 18,
-                          color: c.error == null
-                              ? scheme.onSecondaryContainer
-                              : scheme.onErrorContainer,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            c.error ?? c.installationNotice!,
-                            style: TextStyle(
-                              color: c.error == null
-                                  ? scheme.onSecondaryContainer
-                                  : scheme.onErrorContainer,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Dismiss',
-                          onPressed: c.dismissError,
-                          icon: const Icon(Icons.close, size: 18),
-                        ),
-                      ],
-                    ),
+                        ? scheme.onSecondaryContainer
+                        : scheme.onErrorContainer,
                   ),
-                Expanded(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: vaultBackdrop(
-                        Theme.of(context),
-                        c.settings.gradient,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      c.error ?? c.installationNotice!,
+                      style: TextStyle(
+                        color: c.error == null
+                            ? scheme.onSecondaryContainer
+                            : scheme.onErrorContainer,
                       ),
                     ),
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        narrow
-                            ? 12
-                            : compact
-                            ? 24
-                            : 36,
-                        narrow ? 8 : 30,
-                        narrow
-                            ? 12
-                            : compact
-                            ? 24
-                            : 36,
-                        24,
-                      ),
-                      child: content,
-                    ),
                   ),
-                ),
-                if (c.importing && page != 4)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        top: BorderSide(color: scheme.outlineVariant),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        const SizedBox(
-                          width: 13,
-                          height: 13,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            c.activity,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                      ],
-                    ),
+                  IconButton(
+                    tooltip: 'Dismiss',
+                    onPressed: c.dismissError,
+                    icon: const Icon(Icons.close, size: 18),
                   ),
-              ],
+                ],
+              ),
+            ),
+          Expanded(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: vaultBackdrop(Theme.of(context), c.settings.gradient),
+              ),
+              child: Padding(
+                padding: detail != null
+                    ? EdgeInsets.zero
+                    : EdgeInsets.fromLTRB(
+                        inset,
+                        narrow ? 8 : (width * .016).clamp(18.0, 42.0),
+                        inset,
+                        16,
+                      ),
+                child: content,
+              ),
             ),
           ),
+          if (c.importing && page != 4)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: scheme.outlineVariant)),
+              ),
+              child: Row(
+                children: [
+                  const SizedBox(
+                    width: 13,
+                    height: 13,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      c.activity,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _nav(int value, IconData icon, String label, bool compact) {
-    final scheme = Theme.of(context).colorScheme;
-    final selected = page == value;
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 12, vertical: 3),
-      child: Tooltip(
-        message: compact ? label : '',
-        child: Material(
-          color: selected
-              ? scheme.primary.withValues(alpha: 0.10)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () {
-              scaffoldKey.currentState?.closeDrawer();
-              if (value == 7) {
-                importExecutable(context, widget.controller);
-              } else if (value == 4 && widget.controller.detected.isEmpty) {
-                _scan();
-              } else {
-                _navigate(value);
-              }
-            },
-            child: Container(
-              height: 44,
-              padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 14),
-              child: Row(
-                mainAxisAlignment: compact
-                    ? MainAxisAlignment.center
-                    : MainAxisAlignment.start,
-                children: [
-                  Icon(
-                    icon,
-                    size: 20,
-                    color: selected ? scheme.primary : scheme.onSurfaceVariant,
-                  ),
-                  if (!compact) ...[
-                    const SizedBox(width: 13),
-                    Expanded(
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                          color: selected
-                              ? scheme.primary
-                              : scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    if (value == 1)
-                      Text(
-                        '${widget.controller.games.length}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+  void _select(int value) {
+    scaffoldKey.currentState?.closeDrawer();
+    if (value == 7) {
+      importExecutable(context, widget.controller);
+    } else if (value == 4 && widget.controller.detected.isEmpty) {
+      _scan();
+    } else {
+      _navigate(value);
+    }
   }
 }

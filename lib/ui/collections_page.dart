@@ -142,7 +142,7 @@ class _CollectionsPageState extends State<CollectionsPage> {
       children: [
         PageHeading(
           'Collections',
-          'Make room for every kind of adventure.',
+          '${games.length} games  ·  ${c.settings.collections.length} collections',
           action: FilledButton.icon(
             icon: const Icon(Icons.add, size: 18),
             label: const Text('New collection'),
@@ -164,6 +164,7 @@ class _CollectionsPageState extends State<CollectionsPage> {
               ),
               ...c.settings.collections.map(
                 (name) => ChoiceChip(
+                  avatar: const Icon(Icons.folder_outlined, size: 16),
                   label: Text(name),
                   selected: selected == name,
                   onSelected: (_) => setState(() => selected = name),

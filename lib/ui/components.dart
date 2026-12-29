@@ -23,19 +23,22 @@ class GameArtwork extends StatelessWidget {
     required this.title,
     this.fit = BoxFit.cover,
     this.fullResolution = false,
+    this.showFallbackTitle = true,
     this.presentation,
   });
   final String? path, url;
   final String title;
   final BoxFit fit;
-  final bool fullResolution;
+  final bool fullResolution, showFallbackTitle;
   final ArtworkPresentation? presentation;
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     Widget fallback() => LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < 100 || constraints.maxHeight < 130) {
+        if (!showFallbackTitle ||
+            constraints.maxWidth < 100 ||
+            constraints.maxHeight < 130) {
           return ColoredBox(
             color: scheme.surfaceContainerHighest,
             child: Center(
@@ -192,7 +195,9 @@ class PageHeading extends StatelessWidget {
   final Widget? action;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 28),
+    padding: EdgeInsets.only(
+      bottom: MediaQuery.sizeOf(context).height < 900 ? 16 : 24,
+    ),
     child: AdaptiveRow(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -201,13 +206,14 @@ class PageHeading extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: Theme.of(context).textTheme.headlineLarge),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+              if (subtitle.isNotEmpty) const SizedBox(height: 5),
+              if (subtitle.isNotEmpty)
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -306,14 +312,20 @@ class GameTile extends StatefulWidget {
 }
 
 class _GameTileState extends State<GameTile> {
-  bool hover = false;
+  final hover = ValueNotifier(false);
+  @override
+  void dispose() {
+    hover.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final g = widget.game;
     final scheme = Theme.of(context).colorScheme;
     return MouseRegion(
-      onEnter: (_) => setState(() => hover = true),
-      onExit: (_) => setState(() => hover = false),
+      onEnter: (_) => hover.value = true,
+      onExit: (_) => hover.value = false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -337,25 +349,37 @@ class _GameTileState extends State<GameTile> {
                   child: InkWell(
                     borderRadius: BorderRadius.circular(12),
                     onTap: widget.onOpen,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 120),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: hover ? scheme.primary : Colors.transparent,
-                          width: 2,
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: hover,
+                      builder: (context, highlight, _) => AnimatedContainer(
+                        duration: const Duration(milliseconds: 120),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: highlight
+                                ? scheme.primary
+                                : Colors.transparent,
+                            width: 2,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-                if (hover || g.favorite)
-                  Positioned(
-                    top: 7,
-                    right: 7,
+                Positioned(
+                  top: 7,
+                  right: 7,
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: hover,
+                    builder: (context, over, button) =>
+                        over ||
+                            g.favorite ||
+                            MediaQuery.sizeOf(context).width >= 1100
+                        ? button!
+                        : const SizedBox.shrink(),
                     child: Material(
-                      color: const Color(0xdd17191d),
-                      borderRadius: BorderRadius.circular(4),
+                      color: const Color(0xcc06101e),
+                      shape: const CircleBorder(),
                       child: IconButton(
                         tooltip: g.favorite
                             ? 'Remove favorite'
@@ -364,7 +388,9 @@ class _GameTileState extends State<GameTile> {
                         icon: Icon(
                           g.favorite ? Icons.favorite : Icons.favorite_border,
                           size: 18,
-                          color: Colors.white,
+                          color: g.favorite
+                              ? const Color(0xff68edc0)
+                              : Colors.white,
                         ),
                         constraints: const BoxConstraints.tightFor(
                           width: 32,
@@ -373,6 +399,7 @@ class _GameTileState extends State<GameTile> {
                       ),
                     ),
                   ),
+                ),
                 if (widget.notInstalled ||
                     (g.showsSteamUpdates && widget.update.badge != null))
                   Positioned(
@@ -438,11 +465,20 @@ class _GameTileState extends State<GameTile> {
             padding: const EdgeInsets.only(top: 10),
             child: InkWell(
               onTap: widget.onOpen,
-              child: Text(
-                g.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleMedium,
+              child: Tooltip(
+                message: g.title,
+                child: Text(
+                  g.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontSize: (MediaQuery.sizeOf(context).width * .009).clamp(
+                      15.0,
+                      21.0,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -450,11 +486,14 @@ class _GameTileState extends State<GameTile> {
           Row(
             children: [
               Container(
-                width: 5,
-                height: 5,
-                color: g.status == GameStatus.playing
-                    ? scheme.primary
-                    : scheme.onSurfaceVariant,
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: g.status == GameStatus.playing
+                      ? scheme.primary
+                      : scheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(width: 7),
               Expanded(
@@ -535,16 +574,19 @@ class VaultGrid extends StatelessWidget {
     builder: (context, c) {
       final wrap = shrinkWrap || !c.hasBoundedHeight;
       final count = (c.maxWidth / 205).floor().clamp(1, 8);
-      final width = (c.maxWidth - (count - 1) * 20) / count;
+      final gutter = (c.maxWidth * .012).clamp(16.0, 28.0);
+      final width = (c.maxWidth - (count - 1) * gutter) / count;
       return GridView.builder(
         shrinkWrap: wrap,
+        // Prepare one row before it enters view, even with tall desktop covers.
+        cacheExtent: wrap ? null : (width * 1.46 + 88).clamp(250.0, 550.0),
         physics: wrap ? const NeverScrollableScrollPhysics() : null,
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: count,
-          crossAxisSpacing: 20,
+          crossAxisSpacing: gutter,
           mainAxisSpacing: 24,
           mainAxisExtent:
-              width * 1.48 + 56 * MediaQuery.textScalerOf(context).scale(1),
+              width * 1.46 + 64 * MediaQuery.textScalerOf(context).scale(1),
         ),
         itemCount: games.length,
         itemBuilder: (_, i) => GameTile(
@@ -563,3 +605,89 @@ class VaultGrid extends StatelessWidget {
     },
   );
 }
+
+class VaultPanel extends StatelessWidget {
+  const VaultPanel({super.key, required this.child, this.padding});
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final width = MediaQuery.sizeOf(context).width;
+    return Container(
+      width: double.infinity,
+      padding:
+          padding ??
+          EdgeInsets.all(
+            width < 700
+                ? 12
+                : width >= 1900
+                ? 26
+                : 19,
+          ),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        border: Border.all(color: scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Read-only presentation. Never change a selection or invent a missing banner.
+class BannerArt extends StatelessWidget {
+  const BannerArt(this.game, {super.key});
+  final VaultGame game;
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      const ColoredBox(color: Color(0xff101927)),
+      GameArtwork(
+        path: game.profileArtworkPath,
+        presentation: game.artwork?.heroDisplay,
+        fit: game.artwork?.heroContained == true
+            ? BoxFit.contain
+            : BoxFit.cover,
+        title: game.title,
+        showFallbackTitle: false,
+      ),
+      const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [Color(0xda040c17), Color(0x7508111d), Color(0x0908111d)],
+            stops: [0, .36, .78],
+          ),
+        ),
+      ),
+      const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [Color(0xce030912), Color(0x00030912)],
+            stops: [0, .7],
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+TextStyle cinematicTitle(BuildContext context, {bool compact = false}) =>
+    TextStyle(
+      fontFamily: 'Segoe UI',
+      color: Colors.white,
+      fontWeight: FontWeight.w800,
+      height: 1.08,
+      letterSpacing: compact ? -.9 : -1.8,
+      fontSize: compact
+          ? 32
+          : (MediaQuery.sizeOf(context).width * .033).clamp(32.0, 82.0),
+      shadows: const [
+        Shadow(color: Colors.black54, blurRadius: 14, offset: Offset(0, 3)),
+      ],
+    );

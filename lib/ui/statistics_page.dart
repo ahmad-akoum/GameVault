@@ -10,6 +10,7 @@ import '../services/recorded_statistics.dart';
 import '../state/vault_controller.dart';
 import 'activity_pages.dart';
 import 'components.dart';
+import 'responsive.dart';
 import 'session_presentation.dart';
 import 'statistics_calendar.dart';
 
@@ -37,6 +38,9 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   List<(PlaySession, int, int, DateTime?, DateTime)>? _sessionState;
   RecordedStatistics? _recorded;
+  // One lifetime summary and one active range per session snapshot.
+  PeriodStatistics? _lifetime, _periodStats;
+  (DateTime?, DateTime?)? _rangeKey;
   RecordedStatistics _index(List<PlaySession> sessions) {
     final snapshot = [
       for (final s in sessions)
@@ -45,6 +49,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
     if (!listEquals(snapshot, _sessionState)) {
       _sessionState = snapshot;
       _recorded = RecordedStatistics(sessions);
+      _lifetime = _periodStats = null;
     }
     return _recorded!;
   }
@@ -86,8 +91,15 @@ class _StatisticsPageState extends State<StatisticsPage> {
     final today = calendarDay(now);
     final range = period.range(now, custom: custom);
     final index = _index(sessions);
-    final stats = index.summarize(range);
-    final lifetime = range.all ? stats : index.summarize(DayRange(null, null));
+    final key = (range.first, range.last);
+    if (_rangeKey != key) {
+      _rangeKey = key;
+      _periodStats = null;
+    }
+    final lifetime = _lifetime ??= index.summarize(DayRange(null, null));
+    final stats = range.all
+        ? lifetime
+        : (_periodStats ??= index.summarize(range));
     final selected = selectedDay;
     final dayStats = selected == null
         ? null
@@ -162,11 +174,191 @@ class _StatisticsPageState extends State<StatisticsPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 26),
-        SectionTitle(title),
+        Text(title, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 4),
         Text(description, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 10),
       ],
     );
+    final lifetimeSection = <Widget>[
+      heading(
+        'Lifetime and today',
+        'Lifetime totals are separate from the selected dates.',
+      ),
+      _Panel(
+        child: _Metrics([
+          ('Lifetime recorded', _time(lifetime.time, active)),
+          if (estimates.isNotEmpty)
+            (
+              'Lifetime estimate',
+              adjustedLifetime == null
+                  ? 'Unknown'
+                  : sessionDuration(adjustedLifetime),
+            ),
+          ('Today · $durationLabel', _time(todayTime, active)),
+          ('Currently running', '${sessions.where((s) => s.open).length}'),
+        ]),
+      ),
+      if (estimates.isNotEmpty)
+        const Text(
+          'Lifetime estimates use accepted history and may include AFK time. Dated views use recorded sessions only.',
+        ),
+    ];
+    final desktop = MediaQuery.sizeOf(context).width >= 1160;
+    Widget block(List<Widget> widgets) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: widgets,
+    );
+    final trendPanel = block([
+      heading(
+        'Playtime trend',
+        'Weeks start Monday. First and last buckets follow the selected dates.',
+      ),
+      _Panel(
+        child: _Trend(
+          key: const ValueKey('playtimeTrend'),
+          unit: unit,
+          offset: trendOffset,
+          start: start,
+          end: end,
+          values: stats.days,
+          active: active,
+          onUnit: (u) => setState(() {
+            preferredUnit = u;
+            trendOffset = 0;
+          }),
+          onOffset: (n) => setState(() => trendOffset = n),
+        ),
+      ),
+    ]);
+    final rankingPanel = block([
+      heading(
+        'Most played in this period',
+        'Recorded $durationLabel only. Removed profiles retain their recorded names.',
+      ),
+      if (rank.isEmpty) const Text('No ranked playtime in this period.'),
+      if (rank.isNotEmpty)
+        _Panel(
+          child: _Bars(
+            [
+              for (final game in rank.take(10))
+                (
+                  label: currentGames[game.id]?.title ?? game.title,
+                  seconds: game.time.value(active),
+                  onTap: currentGames[game.id] == null
+                      ? null
+                      : () => widget.onOpen(currentGames[game.id]!),
+                ),
+            ],
+            covers: [for (final entry in rank.take(10)) currentGames[entry.id]],
+          ),
+        ),
+    ]);
+    final calendarPanel = block([
+      heading(
+        'Activity calendar',
+        'Browse saved activity by day. Calendar selection opens a day breakdown and can filter session history.',
+      ),
+      _Panel(
+        child: StatisticsCalendar(
+          recorded: index,
+          active: active,
+          today: today,
+          selected: selected,
+          onSelect: (day) => setState(() {
+            selectedDay = day;
+            historyLimit = 40;
+          }),
+        ),
+      ),
+    ]);
+    final otherPanel = block([
+      if (rank.any((g) => (g.time.value(active) ?? 0) > 0)) ...[
+        heading(
+          'Playtime distribution',
+          'Share of confirmed ${durationLabel.toLowerCase()} by game.',
+        ),
+        _Panel(
+          child: _Distribution(rank: rank, active: active, games: currentGames),
+        ),
+      ],
+    ]);
+    final breakdown = block([
+      heading(
+        'Session durations',
+        'Closed sessions that started in this range. Uses full observed runtime. Running and zero-duration sessions are excluded.',
+      ),
+      _Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Metrics([
+              ('Average session', _duration(stats.averageSession)),
+              ('Longest session', _duration(stats.longestSession)),
+              ('Closed sessions', '${stats.closedDurations.length}'),
+            ]),
+            const SizedBox(height: 12),
+            _Bars(_durationBands(stats.closedDurations), count: true),
+          ],
+        ),
+      ),
+    ]);
+    final weekdays = block([
+      heading(
+        'Weekday activity',
+        'Recorded $durationLabel by day of the week for this range.',
+      ),
+      _Panel(child: _Bars(_weekdays(stats.days, active))),
+    ]);
+    final completions = block([
+      heading(
+        'Completion dates',
+        'Recorded dates for games in your current library. Historical dates left unknown are excluded.',
+      ),
+      _Panel(
+        child: _Metrics([
+          ('First completions in range', '${library.firstCompletions}'),
+          ('First 100% completions in range', '${library.fullCompletions}'),
+          ('Completed profiles with unknown dates', '${library.unknownDates}'),
+        ]),
+      ),
+    ]);
+    final summary = block([
+      heading(
+        'Library snapshot',
+        'Current statuses across the library. These counts do not change with the date range.',
+      ),
+      _Panel(
+        child: _Metrics([
+          ('Library entries', '${library.total}'),
+          (
+            'Completion rate',
+            library.completionRate == null
+                ? '—'
+                : '${(100 * library.completionRate!).toStringAsFixed(1)}%',
+          ),
+          for (final e in library.counts.entries) (e.key.label, '${e.value}'),
+        ]),
+      ),
+    ]);
+    final leaders = block([
+      heading(
+        'Lifetime top five',
+        'Accepted estimates where available in active mode, with recorded time as the fallback.',
+      ),
+      if (lifetimeGames.isEmpty) const Text('No ranked lifetime playtime yet.'),
+      for (final game in lifetimeGames.take(5))
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          onTap: () => widget.onOpen(game),
+          title: Text(game.title),
+          subtitle: Text(
+            estimates.containsKey(game.appId)
+                ? 'Accepted lifetime estimate · ${sessionDuration(estimates[game.appId]!)}'
+                : 'Recorded · ${_time(measured[game.appId]!, active)}',
+          ),
+        ),
+    ]);
     return CustomScrollView(
       slivers: [
         SliverList.list(
@@ -174,41 +366,46 @@ class _StatisticsPageState extends State<StatisticsPage> {
             PageHeading(
               'Statistics',
               'Recorded $durationLabel · Concurrent games count separately',
-            ),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SizedBox(
-                  width: 220,
-                  child: DropdownButtonFormField<StatisticsPeriod>(
-                    key: ValueKey((period, _pickerRevision)),
-                    isExpanded: true,
-                    initialValue: period,
-                    decoration: const InputDecoration(labelText: 'Date range'),
-                    items: [
-                      for (final p in StatisticsPeriod.values)
-                        DropdownMenuItem(value: p, child: Text(p.label)),
-                    ],
-                    onChanged: (next) async {
-                      await _changePeriod(next);
-                      // Recreate the form field if a custom picker was cancelled.
-                      if (mounted && next != null && next != period) {
-                        setState(() => _pickerRevision++);
-                      }
-                    },
-                  ),
-                ),
-                if (custom != null && period == StatisticsPeriod.custom)
-                  TextButton.icon(
-                    onPressed: () => _changePeriod(StatisticsPeriod.custom),
-                    icon: const Icon(Icons.edit_calendar),
-                    label: Text(
-                      '${calendarKey(range.first!)} – ${calendarKey(range.last!)}',
+              action: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 430),
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 220,
+                      child: DropdownButtonFormField<StatisticsPeriod>(
+                        key: ValueKey((period, _pickerRevision)),
+                        isExpanded: true,
+                        initialValue: period,
+                        decoration: const InputDecoration(
+                          labelText: 'Date range',
+                        ),
+                        items: [
+                          for (final p in StatisticsPeriod.values)
+                            DropdownMenuItem(value: p, child: Text(p.label)),
+                        ],
+                        onChanged: (next) async {
+                          await _changePeriod(next);
+                          // Recreate the form field if a custom picker was cancelled.
+                          if (mounted && next != null && next != period) {
+                            setState(() => _pickerRevision++);
+                          }
+                        },
+                      ),
                     ),
-                  ),
-              ],
+                    if (custom != null && period == StatisticsPeriod.custom)
+                      TextButton.icon(
+                        onPressed: () => _changePeriod(StatisticsPeriod.custom),
+                        icon: const Icon(Icons.edit_calendar),
+                        label: Text(
+                          '${calendarKey(range.first!)} – ${calendarKey(range.last!)}',
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: 16),
             if (annual)
@@ -247,66 +444,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   'This range has incomplete records. Charts show attributable time. Unallocated time was not assigned to dates.',
                 ),
               ),
-            heading(
-              'Lifetime and today',
-              'Lifetime totals are separate from the selected dates.',
-            ),
-            _Panel(
-              child: _Metrics([
-                ('Lifetime recorded', _time(lifetime.time, active)),
-                if (estimates.isNotEmpty)
-                  (
-                    'Lifetime estimate',
-                    adjustedLifetime == null
-                        ? 'Unknown'
-                        : sessionDuration(adjustedLifetime),
-                  ),
-                ('Today · $durationLabel', _time(todayTime, active)),
-                (
-                  'Currently running',
-                  '${sessions.where((s) => s.open).length}',
-                ),
-              ]),
-            ),
-            if (estimates.isNotEmpty)
-              const Text(
-                'Lifetime estimates use accepted history and may include AFK time. Dated views use recorded sessions only.',
-              ),
-            heading(
-              'Playtime trend',
-              'Weeks start Monday. First and last buckets follow the selected dates.',
-            ),
-            _Panel(
-              child: _Trend(
-                unit: unit,
-                offset: trendOffset,
-                start: start,
-                end: end,
-                values: stats.days,
-                active: active,
-                onUnit: (u) => setState(() {
-                  preferredUnit = u;
-                  trendOffset = 0;
-                }),
-                onOffset: (n) => setState(() => trendOffset = n),
-              ),
-            ),
-            heading(
-              'Activity calendar',
-              'Browse saved activity by day. Calendar selection opens a day breakdown and can filter session history.',
-            ),
-            _Panel(
-              child: StatisticsCalendar(
-                recorded: index,
-                active: active,
-                today: today,
-                selected: selected,
-                onSelect: (day) => setState(() {
-                  selectedDay = day;
-                  historyLimit = 40;
-                }),
-              ),
-            ),
+
+            if (!desktop) ...lifetimeSection,
+            DesktopPair(left: trendPanel, right: rankingPanel),
+            DesktopPair(left: calendarPanel, right: otherPanel),
             if (selected != null && dayStats != null)
               _Panel(
                 child: Column(
@@ -360,111 +501,17 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   ],
                 ),
               ),
-            heading(
-              'Weekday activity',
-              'Recorded $durationLabel by day of the week for this range.',
-            ),
-            _Panel(child: _Bars(_weekdays(stats.days, active))),
-            heading(
-              'Most played in this period',
-              'Recorded $durationLabel only. Removed profiles retain their recorded names.',
-            ),
-            if (rank.isEmpty) const Text('No ranked playtime in this period.'),
-            if (rank.isNotEmpty)
-              _Panel(
-                child: _Bars([
-                  for (final game in rank.take(10))
-                    (
-                      label: currentGames[game.id]?.title ?? game.title,
-                      seconds: game.time.value(active),
-                      onTap: currentGames[game.id] == null
-                          ? null
-                          : () => widget.onOpen(currentGames[game.id]!),
-                    ),
-                ]),
-              ),
-            if (rank.any((g) => (g.time.value(active) ?? 0) > 0)) ...[
-              heading(
-                'Playtime distribution',
-                'Share of confirmed ${durationLabel.toLowerCase()} by game.',
-              ),
-              _Panel(
-                child: _Distribution(
-                  rank: rank,
-                  active: active,
-                  games: currentGames,
-                ),
-              ),
-            ],
-            heading(
-              'Lifetime top five',
-              'Accepted estimates where available in active mode, with recorded time as the fallback.',
-            ),
-            if (lifetimeGames.isEmpty)
-              const Text('No ranked lifetime playtime yet.'),
-            for (final game in lifetimeGames.take(5))
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                onTap: () => widget.onOpen(game),
-                title: Text(game.title),
-                subtitle: Text(
-                  estimates.containsKey(game.appId)
-                      ? 'Accepted lifetime estimate · ${sessionDuration(estimates[game.appId]!)}'
-                      : 'Recorded · ${_time(measured[game.appId]!, active)}',
-                ),
-              ),
-            heading(
-              'Session durations',
-              'Closed sessions that started in this range. Uses full observed runtime. Running and zero-duration sessions are excluded.',
-            ),
-            _Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _Metrics([
-                    ('Average session', _duration(stats.averageSession)),
-                    ('Longest session', _duration(stats.longestSession)),
-                    ('Closed sessions', '${stats.closedDurations.length}'),
-                  ]),
-                  const SizedBox(height: 12),
-                  _Bars(_durationBands(stats.closedDurations), count: true),
-                ],
-              ),
-            ),
-            heading(
-              'Library snapshot',
-              'Current statuses across the library. These counts do not change with the date range.',
-            ),
-            _Panel(
-              child: _Metrics([
-                ('Library entries', '${library.total}'),
-                (
-                  'Completion rate',
-                  library.completionRate == null
-                      ? '—'
-                      : '${(100 * library.completionRate!).toStringAsFixed(1)}%',
-                ),
-                for (final e in library.counts.entries)
-                  (e.key.label, '${e.value}'),
-              ]),
-            ),
-            heading(
-              'Completion dates',
-              'Recorded dates for games in your current library. Historical dates left unknown are excluded.',
-            ),
-            _Panel(
-              child: _Metrics([
-                ('First completions in range', '${library.firstCompletions}'),
-                (
-                  'First 100% completions in range',
-                  '${library.fullCompletions}',
-                ),
-                (
-                  'Completed profiles with unknown dates',
-                  '${library.unknownDates}',
-                ),
-              ]),
-            ),
+
+            DesktopPair(ratio: 12, left: breakdown, right: weekdays),
+            DesktopPair(ratio: 12, left: summary, right: completions),
+            if (desktop)
+              DesktopPair(
+                ratio: 12,
+                left: block(lifetimeSection),
+                right: leaders,
+              )
+            else
+              leaders,
             heading(
               'Session history',
               selected == null
@@ -540,14 +587,7 @@ class _Panel extends StatelessWidget {
   const _Panel({required this.child});
   final Widget child;
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: child,
-  );
+  Widget build(BuildContext context) => VaultPanel(child: child);
 }
 
 class _Metrics extends StatelessWidget {
@@ -557,11 +597,15 @@ class _Metrics extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
       final width = bounds.maxWidth;
-      final columns = width >= 800
+      final columns = width >= 1140 && items.length == 6
+          ? 6
+          : width >= 740 && items.length >= 4 && items.length != 6
           ? 4
-          : width >= 515
+          : width >= 480
           ? 3
-          : 2;
+          : width >= 224
+          ? 2
+          : 1;
       return Wrap(
         spacing: 12,
         runSpacing: 16,
@@ -574,7 +618,21 @@ class _Metrics extends StatelessWidget {
                 children: [
                   Text(label, style: Theme.of(context).textTheme.bodySmall),
                   const SizedBox(height: 4),
-                  Text(value, style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    value,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontSize: width >= 1140
+                          ? 22
+                          : width > 670
+                          ? 18
+                          : 15,
+                      letterSpacing: -.35,
+                      fontWeight: FontWeight.w700,
+                      color: label == items.first.$1
+                          ? Theme.of(context).colorScheme.primary
+                          : null,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -587,7 +645,8 @@ class _Metrics extends StatelessWidget {
 typedef _Bar = ({String label, int? seconds, VoidCallback? onTap});
 
 class _Bars extends StatelessWidget {
-  const _Bars(this.values, {this.count = false});
+  const _Bars(this.values, {this.count = false, this.covers});
+  final List<VaultGame?>? covers;
   final List<_Bar> values;
   final bool count;
   @override
@@ -599,7 +658,7 @@ class _Bars extends StatelessWidget {
     final color = Theme.of(context).colorScheme.primary;
     return Column(
       children: [
-        for (final v in values)
+        for (final (i, v) in values.indexed)
           InkWell(
             onTap: v.onTap,
             child: Tooltip(
@@ -610,29 +669,54 @@ class _Bars extends StatelessWidget {
                   : sessionDuration(v.seconds!),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Column(
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        Expanded(child: Text(v.label)),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            v.seconds == null
-                                ? 'Unknown'
-                                : count
-                                ? '${v.seconds}'
-                                : sessionDuration(v.seconds!),
+                    if (covers?[i] case final game?) ...[
+                      SizedBox(
+                        width: 34,
+                        height: 44,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(5),
+                          child: GameArtwork(
+                            path: game.coverPath,
+                            title: game.title,
+                            presentation: game.artwork?.coverDisplay,
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    LinearProgressIndicator(
-                      value: (v.seconds ?? 0) / peak,
-                      color: color,
-                      minHeight: 5,
-                      borderRadius: BorderRadius.circular(6),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: Text(v.label)),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                fit: FlexFit.tight,
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Text(
+                                    v.seconds == null
+                                        ? 'Unknown'
+                                        : count
+                                        ? '${v.seconds}'
+                                        : sessionDuration(v.seconds!),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          LinearProgressIndicator(
+                            value: (v.seconds ?? 0) / peak,
+                            color: color,
+                            minHeight: 5,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -684,6 +768,7 @@ List<_Bar> _durationBands(List<int> values) {
 
 class _Trend extends StatelessWidget {
   const _Trend({
+    super.key,
     required this.unit,
     required this.offset,
     required this.start,
@@ -818,13 +903,34 @@ class _Trend extends StatelessWidget {
                             label:
                                 '${_label(d)} · ${_time(totals[d] ?? const RecordedTime(0, 0), active)}',
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 3,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: (bounds.maxWidth * .005).clamp(
+                                  3.0,
+                                  10.0,
+                                ),
                               ),
                               child: Column(
                                 children: [
+                                  if (bounds.maxWidth / visible.length >= 72)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 6),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          _time(
+                                            totals[d] ??
+                                                const RecordedTime(0, 0),
+                                            active,
+                                          ),
+                                          style: theme.textTheme.bodySmall,
+                                        ),
+                                      ),
+                                    ),
                                   SizedBox(
-                                    height: 106,
+                                    height: (bounds.maxWidth * .19).clamp(
+                                      106.0,
+                                      240.0,
+                                    ),
                                     child: Align(
                                       alignment: Alignment.bottomCenter,
                                       child: FractionallySizedBox(
@@ -930,9 +1036,8 @@ class _Distribution extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 12,
-          runSpacing: 8,
+        Column(
+          spacing: 10,
           children: [
             for (var i = 0; i < slices.length; i++)
               Row(
@@ -940,10 +1045,10 @@ class _Distribution extends StatelessWidget {
                 children: [
                   Icon(Icons.circle, size: 9, color: palette[i]),
                   const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      '${slices[i].$1} · ${(slices[i].$2 / total * 100).toStringAsFixed(1)}%',
-                    ),
+                  Expanded(child: Text(slices[i].$1)),
+                  Text(
+                    '${(slices[i].$2 / total * 100).toStringAsFixed(1)}%',
+                    style: Theme.of(context).textTheme.labelLarge,
                   ),
                 ],
               ),

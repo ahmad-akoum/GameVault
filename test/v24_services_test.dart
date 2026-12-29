@@ -9,6 +9,7 @@ import 'package:gamevault/services/epic_scanner.dart';
 import 'package:gamevault/services/installed_storage.dart';
 import 'package:gamevault/services/local_store.dart';
 import 'package:gamevault/services/metadata_provider.dart';
+import 'package:gamevault/services/steam_installation.dart';
 import 'package:gamevault/services/steam_scanner.dart';
 import 'package:gamevault/services/steam_updates.dart';
 import 'package:gamevault/services/windows_games.dart';
@@ -53,6 +54,125 @@ Future<void> epicRecord(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'Epic Preview selects the latest exact identity and rejects incomplete records',
+    () async {
+      final dir = await fixtureDirectory();
+      try {
+        final journal = File(p.join(dir.path, 'installations.jsonl'));
+        final moved = Directory(p.join(dir.path, 'new install'));
+        final exe = await File(
+          p.join(moved.path, 'bin', 'Launch.exe'),
+        ).create(recursive: true);
+        await exe.writeAsBytes([1]);
+        final profile = VaultGame(
+          appId: -1,
+          title: 'Example',
+          installPath: p.join(dir.path, 'old'),
+          libraryPath: dir.path,
+          source: GameSource.epic,
+          epic: const EpicIdentity('sandbox', 'catalog', 'Example'),
+        );
+        final row = {
+          'installationId': 'record',
+          'platform': 'Windows',
+          'namespace': 'sandbox',
+          'itemId': 'catalog',
+          'artifactId': 'Example',
+          'dir': moved.path,
+          'launchExecutable': 'bin/Launch.exe',
+        };
+        final scanner = EpicScanner(
+          manifests: Directory(p.join(dir.path, 'legacy')),
+          previewRecords: journal,
+        );
+        Future<void> write(bool complete) => journal.writeAsString(
+          [
+            jsonEncode({'version': 1, 'entries': 3}),
+            jsonEncode({...row, 'complete': !complete}),
+            jsonEncode({...row, 'complete': complete}),
+            jsonEncode({
+              ...row,
+              'installationId': 'different',
+              'itemId': 'other',
+              'complete': true,
+            }),
+          ].join('\n'),
+        );
+        await write(true);
+        final found = await scanner.inspect(profile);
+        expect(found.status, InstallationStatus.needsRefresh);
+        expect(found.installPath, moved.path);
+        expect(
+          (await scanner.inspect(profile.copy(installPath: moved.path))).status,
+          InstallationStatus.installed,
+        );
+        await write(false);
+        expect(
+          (await scanner.inspect(profile)).status,
+          InstallationStatus.unknown,
+        );
+        await write(true);
+        await exe.delete();
+        expect((await scanner.inspect(profile)).installPath, isNull);
+      } finally {
+        await dir.delete(recursive: true);
+      }
+    },
+  );
+
+  test(
+    'saved Epic location needs an actual executable when manifests are absent',
+    () async {
+      final dir = await fixtureDirectory();
+      try {
+        final root = Directory(p.join(dir.path, 'Game'));
+        final receipt = await File(
+          p.join(root.path, '.egstore', 'game.manifest'),
+        ).create(recursive: true);
+        await receipt.writeAsBytes([1]);
+        final exe = await File(
+          p.join(root.path, 'Binaries', 'Win64', 'RocketExample.exe'),
+        ).create(recursive: true);
+        await exe.writeAsBytes([1]);
+        final profile = VaultGame(
+          appId: -1,
+          title: 'Rocket Example®',
+          installPath: root.path,
+          libraryPath: dir.path,
+          source: GameSource.epic,
+          epic: const EpicIdentity('sandbox', 'catalog', 'opaque'),
+        );
+        final scanner = EpicScanner(
+          manifests: Directory(p.join(dir.path, 'none')),
+        );
+        expect(
+          (await scanner.inspect(profile)).status,
+          InstallationStatus.installed,
+        );
+        await receipt.delete();
+        expect(
+          (await scanner.inspect(profile)).status,
+          InstallationStatus.unknown,
+        );
+        expect(
+          (await scanner.inspect(
+            profile.copy(executablePath: exe.path),
+          )).status,
+          InstallationStatus.installed,
+        );
+        await exe.delete();
+        expect(
+          (await scanner.inspect(
+            profile.copy(executablePath: exe.path),
+          )).installPath,
+          isNull,
+        );
+      } finally {
+        await dir.delete(recursive: true);
+      }
+    },
+  );
   test(
     'both history sort directions put unplayed last and break ties by title',
     () {

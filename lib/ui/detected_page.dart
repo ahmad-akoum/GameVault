@@ -166,17 +166,26 @@ class _DetectedPageState extends State<DetectedPage> {
                         ? const NeverScrollableScrollPhysics()
                         : null,
                     itemCount: games.length,
-                    separatorBuilder: (_, i) => const Divider(),
+                    separatorBuilder: (_, i) => const SizedBox(height: 8),
                     itemBuilder: (context, i) {
                       final g = games[i];
                       final imported = c.game(g.appId) != null;
                       final checked = selected.contains(g.appId);
                       return Material(
+                        clipBehavior: Clip.antiAlias,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(
+                            color: checked
+                                ? Theme.of(context).colorScheme.primary
+                                : Theme.of(context).colorScheme.outlineVariant,
+                          ),
+                        ),
                         color: checked
                             ? Theme.of(
                                 context,
                               ).colorScheme.primary.withValues(alpha: 0.07)
-                            : Colors.transparent,
+                            : Theme.of(context).colorScheme.surfaceContainer,
                         child: InkWell(
                           onTap: imported || c.importing
                               ? null
