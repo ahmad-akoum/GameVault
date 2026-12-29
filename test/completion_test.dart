@@ -21,7 +21,7 @@ import 'package:gamevault/ui/theme.dart';
 import 'package:gamevault/ui/vault_shell.dart';
 import 'package:path/path.dart' as p;
 
-import 'services_test.dart' show TestMetadata, TestHltb;
+import 'services_test.dart' show TestMetadata, TestHltb, fixtureDirectory;
 
 final original = VaultGame(
   appId: 624,
@@ -212,7 +212,9 @@ void main() {
   test(
     'explicit links, restart and portable backup/restore preserve profile data',
     () async {
-      final store = LocalStore(await temp.createTemp('source-'));
+      final root = await fixtureDirectory();
+      addTearDown(() => root.delete(recursive: true));
+      final store = LocalStore(await root.createTemp('source-'));
       const settings = VaultSettings(accent: 0xff33ee22);
       final provider = FixtureCompletionProvider(store.artwork);
       await store.save([original], settings);
@@ -270,11 +272,11 @@ void main() {
         validateArtwork: false,
       );
       final backup = await service.capture(
-        await temp.createTemp('backup-'),
+        await root.createTemp('backup-'),
         BackupKind.manual,
         'fixture',
       );
-      final dest = LocalStore(await temp.createTemp('restored-'));
+      final dest = LocalStore(await root.createTemp('restored-'));
       final restore = VaultRestore(
         VaultBackup(dest, appVersion: '3.0.0+35', validateArtwork: false),
         Directory(p.join(dest.directory.path, '.gamevault-data')),

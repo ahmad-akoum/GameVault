@@ -21,7 +21,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 
-import 'services_test.dart' show TestHltb, TestMetadata;
+import 'services_test.dart' show TestHltb, TestMetadata, fixtureDirectory;
 
 const portal = CompletionReference(
   provider: 'score-rawg',
@@ -307,7 +307,7 @@ void main() {
   test(
     'bookmark, link and portable restore keep completion and scores separate',
     () async {
-      final root = await Directory.systemTemp.createTemp('gv-scores-');
+      final root = await fixtureDirectory();
       addTearDown(() => root.delete(recursive: true));
       final store = LocalStore(await root.createTemp('vault-'));
       final listed = VaultGame(
