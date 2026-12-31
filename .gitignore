@@ -44,6 +44,9 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Local maintainer instructions
+/AGENTS.local.md
+
 # Private portable data and release artifacts
 **/vault_data/
 **/vault.json*

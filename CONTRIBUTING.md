@@ -11,9 +11,8 @@ risks and remaining manual acceptance. Include UI screenshots using synthetic
 data when practical; do not publish private libraries, paths, vaults or credentials.
 Use closing references only for completed work. Do not create artificial PRs.
 
-The owner retains private original development history; public review branches
-are reviewed source exports from that active project. Never push private history
-or force-push main. This is an honest import workflow, not invented old commits.
+Base public review branches on the published history. Before pushing an
+export, verify that its files and commits are intended for publication.
 
 Keep `pubspec.lock` tracked. Store credentials in an OS credential store outside
 Git; ignore rules do not remove secrets from existing history. Use
@@ -28,9 +27,8 @@ both C++17 inactivity suites and a Windows x64 Release build. See
 [development instructions](docs/DEVELOPMENT.md) for local testing, privacy tooling
 and manual hardware/service limitations. CI never publishes a release.
 
-Passing CI does not replace owner acceptance or authorize a stable merge/release.
-Candidate PRs remain draft until ready. One explicit version-specific publication
-approval later authorizes the coordinated GitHub release and local stable upgrade,
-subject to [release safeguards](docs/RELEASE_CHECKLIST.md). Preserve prior versions
-and all personal data. Public visibility does not itself grant an open-source
+Passing CI does not replace maintainer acceptance or grant release approval.
+Keep candidates in draft while acceptance is pending. Follow the
+[release safeguards](docs/RELEASE_CHECKLIST.md) for approved releases.
+Public visibility does not itself grant an open-source
 license; do not assume reuse permission or add a license without owner approval.

@@ -1,9 +1,7 @@
-# Coordinated release checklist
+# Release checklist
 
-Use only after explicit owner approval for the named version. A clear publication
-approval covers both GitHub publication and the matching usual local stable
-installation. Never infer approval from a candidate, CI, general feature request
-or PR merge. A release is complete only when both sides are verified.
+Use this checklist only after explicit maintainer approval for the named
+release. A passing build, candidate review or merged PR is not release approval.
 
 ## Confirm and prepare
 
@@ -25,23 +23,14 @@ or PR merge. A release is complete only when both sides are verified.
 - [ ] Record repository visibility, main/tag/release identities and existing
       assets for post-operation comparison. No license/visibility changes.
 
-## Protect and upgrade local stable
+## Verify installation and rollback
 
-- [ ] Verify GameVault is safely closed. Ask the owner to close it if necessary;
-      never force-kill it while sessions/data may be unsaved.
-- [ ] Create/refresh a separate private backup of current Release vault_data and
-      verify every relative file path and SHA256. Do not alter the original.
-- [ ] Archive the complete previous stable Release folder under
-      `previous_versions/v<previous-version>/Release` and verify its file hashes.
-      Never overwrite an existing archive; verify/reuse an identical one or stop
-      on a collision requiring a decision. Preserve earlier independent backups.
-- [ ] Verify the approved candidate ZIP/checksum and extract it into staging.
-      If installing a version already published, use its official verified ZIP.
-- [ ] Install only its complete runtime at
-      `build/windows/x64/runner/Release/gamevault.exe` relative to the active
-      project. Preserve vault_data exactly; never merge Debug, V1 or other data.
-- [ ] Verify installed version/runtime files and unchanged vault file hashes.
-      Preserve historical V1, both vaults, old releases and prior candidates.
+- [ ] Verify the approved ZIP and checksum, then extract it into staging.
+- [ ] For compatibility tests, use an isolated vault. Before an approved local
+      upgrade, close the app, verify an independent data backup and preserve the
+      previous complete runtime for rollback.
+- [ ] Replace the full runtime while preserving the existing vault. Verify
+      startup, version, expected data and the rollback path.
 
 ## Publish and verify
 
