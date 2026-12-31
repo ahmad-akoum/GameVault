@@ -24,7 +24,7 @@ References reviewed 2026-10-15:
 ## V2.1
 Flutter static analysis passed and the full 61-test suite passed after the final sidebar palette adjustment. Added tests cover backward-compatible settings defaults, malformed new fields, close/reopen persistence, no-op monitoring notifications, contrast for presets/extreme custom colors in both modes, metadata version display, three profile sizes at three desktop widths, artwork zoom/reset, Escape/Close and canceling a custom-color preview.
 
-An isolated copy of the current V2 vault successfully loaded, saved the new appearance fields and reopened. All game records and complete historical session JSON remained identical. Originals were not opened for writing.
+An isolated compatibility test loaded the existing vault format, saved the new appearance fields and reopened it. Game and session records remained identical.
 
 The native Windows fixture smoke test passed with metadata 2.1.0+3: ShellExecute launch, process detection/termination, one-process/one-game association, missing-executable rejection and session persistence. It recorded 10 seconds. Foreground focus was not observed in the automation environment, so this is not proof of real-game focus behavior. Existing automated tracker tests cover focus grace/idle accounting. Physical keyboard/mouse/XInput/controller gameplay and Steam URI launch remain acceptance checks.
 
